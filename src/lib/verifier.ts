@@ -61,9 +61,26 @@ interface NormalizedTextWithMap {
   origEnds: number[];
 }
 
+const ZERO_WIDTH_PATTERN = /[\u200B\u200C\u200D\u2060\uFEFF\u00AD]/;
+const WHITESPACE_PATTERN = /[\s\u00A0\u2000-\u200A\u202F\u205F\u3000]/;
+
 function normalizeChar(ch: string): string {
-  if (ch === "“" || ch === "”") return '"';
-  if (ch === "‘" || ch === "’") return "'";
+  if (
+    ch === "“" ||
+    ch === "”" ||
+    ch === "„" ||
+    ch === "‟" ||
+    ch === "«" ||
+    ch === "»"
+  ) {
+    return '"';
+  }
+  if (ch === "‘" || ch === "’" || ch === "‚" || ch === "‛") {
+    return "'";
+  }
+  if (ch === "—" || ch === "–" || ch === "−" || ch === "―") {
+    return "-";
+  }
   return ch;
 }
 
@@ -74,9 +91,17 @@ function buildNormalizedTextMap(rawText: string): NormalizedTextWithMap {
 
   let i = 0;
   while (i < rawText.length) {
-    if (/\s/.test(rawText[i])) {
+    if (ZERO_WIDTH_PATTERN.test(rawText[i])) {
+      i++;
+      continue;
+    }
+    if (WHITESPACE_PATTERN.test(rawText[i])) {
       const spaceStart = i;
-      while (i < rawText.length && /\s/.test(rawText[i])) {
+      while (
+        i < rawText.length &&
+        (WHITESPACE_PATTERN.test(rawText[i]) ||
+          ZERO_WIDTH_PATTERN.test(rawText[i]))
+      ) {
         i++;
       }
       if (chars.length > 0) {
@@ -102,7 +127,9 @@ function buildNormalizedTextMap(rawText: string): NormalizedTextWithMap {
 function normalizeQuote(quote: string): string {
   let out = "";
   for (let i = 0; i < quote.length; i++) {
-    out += normalizeChar(quote[i]);
+    const ch = quote[i];
+    if (ZERO_WIDTH_PATTERN.test(ch)) continue;
+    out += WHITESPACE_PATTERN.test(ch) ? " " : normalizeChar(ch);
   }
   return out.replace(/\s+/g, " ").trim();
 }

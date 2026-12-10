@@ -179,12 +179,30 @@ function isProposedStatus(value: unknown): value is ProposedStatus {
   return value === "confirmed" || value === "unclear";
 }
 
+function sanitizeIncomingText(input: string): string {
+  return input.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+
+function sanitizeErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "Unknown extraction error.";
+  const firstLine = raw.split(/\r?\n/)[0]?.trim() ?? "";
+  if (!firstLine || /\bat\s+\S+\s+\(/.test(firstLine)) {
+    return "Extraction failed due to an unexpected upstream error.";
+  }
+  return firstLine.slice(0, 220);
+}
+
 function parseRawTextBody(body: unknown): string | null {
   if (typeof body === "string") {
     try {
       const parsed: unknown = JSON.parse(body);
-      if (isRecord(parsed) && typeof parsed.rawText === "string") {
-        return parsed.rawText;
+      if (isRecord(parsed)) {
+        if (typeof parsed.rawText === "string") {
+          return sanitizeIncomingText(parsed.rawText);
+        }
+        if (typeof parsed.text === "string") {
+          return sanitizeIncomingText(parsed.text);
+        }
       }
       return null;
     } catch {
@@ -192,48 +210,45 @@ function parseRawTextBody(body: unknown): string | null {
     }
   }
 
-  if (isRecord(body) && typeof body.rawText === "string") {
-    return body.rawText;
+  if (isRecord(body)) {
+    if (typeof body.rawText === "string") {
+      return sanitizeIncomingText(body.rawText);
+    }
+    if (typeof body.text === "string") {
+      return sanitizeIncomingText(body.text);
+    }
   }
 
   return null;
 }
 
-function validateCandidate(
+function normalizeCandidate(
   value: unknown,
   index: number
-): RawCandidateExtraction {
+): RawCandidateExtraction | null {
   if (!isRecord(value)) {
-    throw new Error(`Invalid candidate at index ${index}.`);
+    return null;
   }
 
-  const {
-    id,
-    slot,
-    statement,
-    proposedStatus,
-    exactQuote,
-    clarifyingQuestion,
-  } = value;
+  const statement =
+    typeof value.statement === "string" ? value.statement.trim() : "";
+  if (!statement) {
+    return null;
+  }
 
-  if (typeof id !== "string" || id.trim().length === 0) {
-    throw new Error(`Invalid candidate id at index ${index}.`);
-  }
-  if (!isRequirementSlot(slot)) {
-    throw new Error(`Invalid candidate slot at index ${index}.`);
-  }
-  if (typeof statement !== "string") {
-    throw new Error(`Invalid candidate statement at index ${index}.`);
-  }
-  if (!isProposedStatus(proposedStatus)) {
-    throw new Error(`Invalid candidate proposedStatus at index ${index}.`);
-  }
-  if (typeof exactQuote !== "string") {
-    throw new Error(`Invalid candidate exactQuote at index ${index}.`);
-  }
-  if (typeof clarifyingQuestion !== "string") {
-    throw new Error(`Invalid candidate clarifyingQuestion at index ${index}.`);
-  }
+  const id =
+    typeof value.id === "string" && value.id.trim().length > 0
+      ? value.id.trim()
+      : `req-${index + 1}`;
+  const slot: RequirementSlot = isRequirementSlot(value.slot)
+    ? value.slot
+    : "other";
+  const proposedStatus: ProposedStatus = isProposedStatus(value.proposedStatus)
+    ? value.proposedStatus
+    : "unclear";
+  const exactQuote = typeof value.exactQuote === "string" ? value.exactQuote : "";
+  const clarifyingQuestion =
+    typeof value.clarifyingQuestion === "string" ? value.clarifyingQuestion : "";
 
   return {
     id,
@@ -245,41 +260,34 @@ function validateCandidate(
   };
 }
 
-function validateDeliverable(
+function normalizeDeliverable(
   value: unknown,
   index: number
-): RawDeliverableExtraction {
+): RawDeliverableExtraction | null {
   if (!isRecord(value)) {
-    throw new Error(`Invalid deliverable at index ${index}.`);
+    return null;
   }
 
-  const { id, item, exactQuote } = value;
+  const item = typeof value.item === "string" ? value.item.trim() : "";
+  if (!item) {
+    return null;
+  }
 
-  if (typeof id !== "string" || id.trim().length === 0) {
-    throw new Error(`Invalid deliverable id at index ${index}.`);
-  }
-  if (typeof item !== "string") {
-    throw new Error(`Invalid deliverable item at index ${index}.`);
-  }
-  if (typeof exactQuote !== "string") {
-    throw new Error(`Invalid deliverable exactQuote at index ${index}.`);
-  }
+  const id =
+    typeof value.id === "string" && value.id.trim().length > 0
+      ? value.id.trim()
+      : `deliv-${index + 1}`;
+  const exactQuote = typeof value.exactQuote === "string" ? value.exactQuote : "";
 
   return { id, item, exactQuote };
 }
 
-function validateDetectedSlots(value: unknown): Record<CoreSlot, string> {
-  if (!isRecord(value)) {
-    throw new Error("Invalid detectedSlots object.");
-  }
-
+function normalizeDetectedSlots(value: unknown): Record<CoreSlot, string> {
   const slots = {} as Record<CoreSlot, string>;
+  const record = isRecord(value) ? value : {};
   for (const slot of CORE_SLOTS) {
-    const slotValue = value[slot];
-    if (typeof slotValue !== "string") {
-      throw new Error(`Invalid detectedSlots.${slot} value.`);
-    }
-    slots[slot] = slotValue;
+    const slotValue = record[slot];
+    slots[slot] = typeof slotValue === "string" ? slotValue : "";
   }
   return slots;
 }
@@ -296,55 +304,59 @@ function parseAndValidateExtraction(text: string): RawExtractionResponse {
     throw new Error("Model response must be a JSON object.");
   }
 
-  if (typeof parsed.projectTitle !== "string") {
-    throw new Error("Model response is missing projectTitle.");
-  }
+  const projectTitle =
+    typeof parsed.projectTitle === "string" &&
+    parsed.projectTitle.trim().length > 0
+      ? parsed.projectTitle.trim()
+      : "Untitled Project Brief";
 
-  if (!Array.isArray(parsed.candidates)) {
-    throw new Error("Model response is missing candidates array.");
-  }
-
-  if (!Array.isArray(parsed.deliverablesChecklist)) {
-    throw new Error("Model response is missing deliverablesChecklist array.");
-  }
+  const rawCandidates = Array.isArray(parsed.candidates) ? parsed.candidates : [];
+  const rawDeliverables = Array.isArray(parsed.deliverablesChecklist)
+    ? parsed.deliverablesChecklist
+    : [];
 
   return {
-    projectTitle: parsed.projectTitle,
-    candidates: parsed.candidates.map(validateCandidate),
-    deliverablesChecklist: parsed.deliverablesChecklist.map(validateDeliverable),
-    detectedSlots: validateDetectedSlots(parsed.detectedSlots),
+    projectTitle,
+    candidates: rawCandidates
+      .map(normalizeCandidate)
+      .filter((item): item is RawCandidateExtraction => item !== null),
+    deliverablesChecklist: rawDeliverables
+      .map(normalizeDeliverable)
+      .filter((item): item is RawDeliverableExtraction => item !== null),
+    detectedSlots: normalizeDetectedSlots(parsed.detectedSlots),
   };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return res.status(405).json({ error: "Method not allowed. Use POST." });
-  }
-
-  const rawText = parseRawTextBody(req.body);
-  if (rawText === null || rawText.trim().length === 0) {
-    return res.status(400).json({
-      error: "Request body must include a non-empty 'rawText' string.",
-    });
-  }
-
-  if (rawText.length > MAX_RAW_TEXT_LENGTH) {
-    return res.status(400).json({
-      error: `rawText exceeds maximum length of ${MAX_RAW_TEXT_LENGTH} characters.`,
-    });
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.trim().length === 0) {
-    return res.status(500).json({
-      error: "Server configuration error: GEMINI_API_KEY is not configured.",
-    });
-  }
-
   try {
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST");
+      return res.status(405).json({ error: "Method not allowed. Use POST." });
+    }
+
+    const rawText = parseRawTextBody(req.body);
+    if (rawText === null || rawText.trim().length === 0) {
+      return res.status(400).json({
+        error: "Request body must include a non-empty 'rawText' string.",
+      });
+    }
+
+    if (rawText.length > MAX_RAW_TEXT_LENGTH) {
+      return res.status(400).json({
+        error: `rawText exceeds maximum length of ${MAX_RAW_TEXT_LENGTH} characters.`,
+      });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey.trim().length === 0) {
+      return res.status(500).json({
+        error: "Server configuration error: GEMINI_API_KEY is not configured.",
+      });
+    }
+
     const ai = new GoogleGenAI({ apiKey });
-    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
+      null;
     let lastError: unknown = null;
 
     for (const model of GEMINI_MODELS) {
@@ -352,19 +364,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         try {
           response = await ai.models.generateContent({
             model,
-      contents: rawText,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: "application/json",
-        responseSchema: RESPONSE_SCHEMA,
-        temperature: 0.1,
-      },
-    });
+            contents: rawText,
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION,
+              responseMimeType: "application/json",
+              responseSchema: RESPONSE_SCHEMA,
+              temperature: 0.1,
+            },
+          });
           break;
         } catch (err) {
           lastError = err;
           const msg = err instanceof Error ? err.message : String(err);
-          const isTransient = msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("429") || msg.includes("overloaded");
+          const isTransient =
+            msg.includes("503") ||
+            msg.includes("UNAVAILABLE") ||
+            msg.includes("429") ||
+            msg.includes("overloaded");
           if (!isTransient) throw err;
           if (attempt === 0) {
             await new Promise((r) => setTimeout(r, 800));
@@ -375,7 +391,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!response) {
-      throw lastError ?? new Error("All Gemini fallback models are temporarily busy.");
+      throw (
+        lastError ??
+        new Error("All Gemini fallback models are temporarily busy.")
+      );
     }
 
     const responseText = response.text;
@@ -388,10 +407,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const validated = parseAndValidateExtraction(responseText);
     return res.status(200).json(validated);
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Unknown extraction error.";
     return res.status(500).json({
-      error: `Failed to analyze brief: ${message}`,
+      error: `Failed to analyze brief: ${sanitizeErrorMessage(error)}`,
     });
   }
 }

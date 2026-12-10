@@ -21,10 +21,12 @@ import {
   type ToastMessage,
 } from "./components/ToastContainer";
 import { findQuoteSpan, verifyBrief } from "./lib/verifier";
+import { checkInputPreflight, MAX_BRIEF_CHARS } from "./lib/inputGuard";
 import { getBriefReadinessMetrics } from "./lib/summaryFormatter";
 import type { SamplePreset } from "./lib/presets";
 import {
   CORE_SLOTS,
+  REQUIREMENT_SLOTS,
   type CoreSlot,
   type DeliverableItem,
   type QuoteSpan,
@@ -51,21 +53,139 @@ interface PersistedWorkspace {
   verifiedBrief: VerifiedBrief | null;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidQuoteSpan(value: unknown): boolean {
+  if (value === null) return true;
+  return (
+    isRecord(value) &&
+    typeof value.start === "number" &&
+    typeof value.end === "number" &&
+    Number.isFinite(value.start) &&
+    Number.isFinite(value.end)
+  );
+}
+
+function isValidVerifiedBrief(value: unknown): value is VerifiedBrief {
+  if (!isRecord(value)) return false;
+  if (
+    typeof value.projectTitle !== "string" ||
+    typeof value.rawText !== "string" ||
+    typeof value.analyzedAt !== "string" ||
+    !Array.isArray(value.requirements) ||
+    !Array.isArray(value.deliverables) ||
+    !Array.isArray(value.missingSlots) ||
+    !isRecord(value.detectedSlots)
+  ) {
+    return false;
+  }
+
+  for (const req of value.requirements) {
+    if (
+      !isRecord(req) ||
+      typeof req.id !== "string" ||
+      typeof req.slot !== "string" ||
+      !(REQUIREMENT_SLOTS as readonly string[]).includes(req.slot) ||
+      typeof req.statement !== "string" ||
+      (req.status !== "confirmed" && req.status !== "unclear") ||
+      typeof req.exactQuote !== "string" ||
+      !isValidQuoteSpan(req.quoteSpan) ||
+      typeof req.verificationBadge !== "string" ||
+      typeof req.clarifyingQuestion !== "string"
+    ) {
+      return false;
+    }
+  }
+
+  for (const deliv of value.deliverables) {
+    if (
+      !isRecord(deliv) ||
+      typeof deliv.id !== "string" ||
+      typeof deliv.item !== "string" ||
+      typeof deliv.exactQuote !== "string" ||
+      !isValidQuoteSpan(deliv.quoteSpan) ||
+      typeof deliv.isQuoteVerified !== "boolean" ||
+      typeof deliv.verificationBadge !== "string" ||
+      typeof deliv.checked !== "boolean"
+    ) {
+      return false;
+    }
+  }
+
+  for (const slotItem of value.missingSlots) {
+    if (
+      !isRecord(slotItem) ||
+      typeof slotItem.slot !== "string" ||
+      !(CORE_SLOTS as readonly string[]).includes(slotItem.slot) ||
+      typeof slotItem.label !== "string" ||
+      slotItem.status !== "To be confirmed" ||
+      typeof slotItem.isResolved !== "boolean" ||
+      typeof slotItem.question !== "string"
+    ) {
+      return false;
+    }
+  }
+
+  for (const slot of CORE_SLOTS) {
+    const det = value.detectedSlots[slot];
+    if (
+      !isRecord(det) ||
+      typeof det.exactQuote !== "string" ||
+      !isValidQuoteSpan(det.quoteSpan) ||
+      typeof det.verified !== "boolean"
+    ) {
+      return false;
+    }
+  }
+
+  if (value.customQuestions !== undefined) {
+    if (!Array.isArray(value.customQuestions)) return false;
+    for (const cq of value.customQuestions) {
+      if (
+        !isRecord(cq) ||
+        typeof cq.id !== "string" ||
+        typeof cq.question !== "string"
+      ) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
 function loadPersistedWorkspace(): PersistedWorkspace {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       return { rawText: "", verifiedBrief: null };
     }
-    const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
-    return {
-      rawText: typeof parsed.rawText === "string" ? parsed.rawText : "",
-      verifiedBrief:
-        parsed.verifiedBrief && typeof parsed.verifiedBrief === "object"
-          ? parsed.verifiedBrief
-          : null,
-    };
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return { rawText: "", verifiedBrief: null };
+    }
+
+    const rawText = typeof parsed.rawText === "string" ? parsed.rawText : "";
+    let verifiedBrief: VerifiedBrief | null = null;
+    if (parsed.verifiedBrief !== null && parsed.verifiedBrief !== undefined) {
+      if (isValidVerifiedBrief(parsed.verifiedBrief)) {
+        verifiedBrief = parsed.verifiedBrief;
+      } else {
+        window.localStorage.removeItem(STORAGE_KEY);
+        return { rawText: "", verifiedBrief: null };
+      }
+    }
+
+    return { rawText, verifiedBrief };
   } catch {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage cleanup errors.
+    }
     return { rawText: "", verifiedBrief: null };
   }
 }
@@ -115,6 +235,7 @@ export default function App() {
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preflightNotice, setPreflightNotice] = useState<string | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(() => !hasSeenTour());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -168,6 +289,7 @@ export default function App() {
     setActiveFilter("all");
     setViewMode("edit");
     setError(null);
+    setPreflightNotice(null);
     addToast(`Loaded "${preset.label}" sample`, "info");
   };
 
@@ -179,6 +301,7 @@ export default function App() {
     setActiveFilter("all");
     setViewMode("edit");
     setError(null);
+    setPreflightNotice(null);
     setIsExportOpen(false);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -186,6 +309,12 @@ export default function App() {
       // Ignore storage errors cleanly.
     }
     addToast("Workspace reset", "info");
+  };
+
+  const handleChangeRawText = (value: string) => {
+    setRawText(value);
+    if (preflightNotice) setPreflightNotice(null);
+    if (error) setError(null);
   };
 
   const handlePasteFromClipboard = async () => {
@@ -197,6 +326,7 @@ export default function App() {
       }
       setRawText(text);
       setError(null);
+      setPreflightNotice(null);
       addToast("Pasted from clipboard");
     } catch {
       addToast("Clipboard access denied — use Cmd/Ctrl+V", "error");
@@ -206,10 +336,28 @@ export default function App() {
   const handleClearInput = () => {
     setRawText("");
     setError(null);
+    setPreflightNotice(null);
+  };
+
+  const handleTrimToLimit = () => {
+    setRawText((prev) => prev.slice(0, MAX_BRIEF_CHARS));
+    setError(null);
+    setPreflightNotice(null);
+    addToast(`Trimmed to ${MAX_BRIEF_CHARS.toLocaleString()} characters`, "info");
   };
 
   const handleAnalyze = async () => {
     setError(null);
+    setPreflightNotice(null);
+
+    const preflight = checkInputPreflight(rawText);
+    if (!preflight.ok) {
+      if (preflight.reason !== "empty") {
+        setPreflightNotice(preflight.message);
+      }
+      return;
+    }
+
     setIsAnalyzing(true);
     setActiveSpan(null);
     setFocusedCardId(null);
@@ -566,9 +714,14 @@ export default function App() {
   const allTabCount =
     confirmedTabCount + unclearItems.length + openMissingCount;
 
+  const hasZeroExtractedClaims =
+    verifiedBrief !== null &&
+    verifiedBrief.requirements.length === 0 &&
+    verifiedBrief.deliverables.length === 0;
+
   return (
     <>
-      <div className="min-h-screen bg-[#F8FAFC] text-slate-900 print:hidden">
+      <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-slate-900 print:hidden">
         <Header
           rawText={rawText}
           verifiedBrief={verifiedBrief}
@@ -579,7 +732,7 @@ export default function App() {
         />
 
         <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
-          <div className="lg:col-span-5">
+          <div className="min-w-0 lg:col-span-5">
             <InputPane
               rawText={rawText}
               verifiedBrief={verifiedBrief}
@@ -589,18 +742,21 @@ export default function App() {
               activeHighlightTick={activeHighlightTick}
               isAnalyzing={isAnalyzing}
               error={error}
-              onChangeRawText={setRawText}
+              preflightNotice={preflightNotice}
+              onChangeRawText={handleChangeRawText}
               onChangeViewMode={setViewMode}
               onClearHighlight={() => setActiveSpan(null)}
               onSelectSourceQuote={handleSelectSourceQuote}
               onSelectPreset={handleSelectPreset}
               onPasteFromClipboard={handlePasteFromClipboard}
               onClearInput={handleClearInput}
+              onTrimToLimit={handleTrimToLimit}
+              onDismissPreflightNotice={() => setPreflightNotice(null)}
               onAnalyze={handleAnalyze}
             />
           </div>
 
-          <div className="space-y-5 lg:col-span-7">
+          <div className="min-w-0 space-y-5 lg:col-span-7">
             {isAnalyzing ? (
               <DashboardSkeleton />
             ) : !verifiedBrief ? (
@@ -662,6 +818,31 @@ export default function App() {
                     Export &amp; Follow-Up
                   </button>
                 </div>
+
+                {/* Zero Extractable Claims Empty-Result State */}
+                {hasZeroExtractedClaims && (
+                  <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                    <div>
+                      <p className="text-xs font-semibold text-amber-950">
+                        No project scope items found in this message—all 7
+                        pillars remain locked as To be confirmed
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+                        Switch to{" "}
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("edit")}
+                          className="font-semibold underline decoration-amber-400 underline-offset-2 hover:text-amber-950"
+                        >
+                          Edit Brief Text
+                        </button>{" "}
+                        to paste project requirements, or resolve any pillar
+                        manually below.
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {/* Filter Tabs */}
                 <div className="flex flex-wrap items-center justify-between gap-2">

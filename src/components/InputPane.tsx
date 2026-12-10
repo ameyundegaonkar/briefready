@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   ChevronDown,
   ClipboardPaste,
@@ -11,13 +12,15 @@ import {
   Loader2,
   PencilLine,
   ScanSearch,
+  Scissors,
   Sparkles,
   X,
 } from "lucide-react";
+import { MAX_BRIEF_CHARS } from "../lib/inputGuard";
 import { SAMPLE_PRESETS, type SamplePreset } from "../lib/presets";
 import type { QuoteSpan, VerifiedBrief } from "../types/brief";
 
-export const MAX_INPUT_CHARS = 15_000;
+export const MAX_INPUT_CHARS = MAX_BRIEF_CHARS;
 
 export type HighlightTone = "confirmed" | "unclear";
 
@@ -44,6 +47,7 @@ interface InputPaneProps {
   activeHighlightTick: number;
   isAnalyzing: boolean;
   error: string | null;
+  preflightNotice: string | null;
   onChangeRawText: (value: string) => void;
   onChangeViewMode: (mode: "edit" | "grounding") => void;
   onClearHighlight: () => void;
@@ -55,6 +59,8 @@ interface InputPaneProps {
   onSelectPreset: (preset: SamplePreset) => void;
   onPasteFromClipboard: () => void;
   onClearInput: () => void;
+  onTrimToLimit: () => void;
+  onDismissPreflightNotice: () => void;
   onAnalyze: () => void;
 }
 
@@ -125,6 +131,7 @@ export function InputPane({
   activeHighlightTick,
   isAnalyzing,
   error,
+  preflightNotice,
   onChangeRawText,
   onChangeViewMode,
   onClearHighlight,
@@ -132,6 +139,8 @@ export function InputPane({
   onSelectPreset,
   onPasteFromClipboard,
   onClearInput,
+  onTrimToLimit,
+  onDismissPreflightNotice,
   onAnalyze,
 }: InputPaneProps) {
   const activeMarkRef = useRef<HTMLElement | null>(null);
@@ -427,6 +436,26 @@ export function InputPane({
         </div>
       )}
 
+      {preflightNotice && (
+        <div
+          role="status"
+          className="mx-4 mt-3 flex items-start justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>{preflightNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onDismissPreflightNotice}
+            aria-label="Dismiss input notice"
+            className="rounded p-0.5 text-amber-600 hover:bg-amber-100 hover:text-amber-900"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Document Surface */}
       <div className="flex flex-1 flex-col overflow-hidden p-4">
         {viewMode === "grounding" && verifiedBrief ? (
@@ -506,7 +535,7 @@ export function InputPane({
             <div
               onDoubleClick={handleDoubleClickToEdit}
               title="Double-click anywhere to return to Edit Brief Text"
-              className="min-h-[320px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap p-4 font-mono text-xs leading-relaxed text-slate-800 lg:min-h-0"
+              className="min-h-[320px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed text-slate-800 lg:min-h-0"
             >
               {segments.map((seg) => {
                 const slice = sourceText.slice(seg.start, seg.end);
@@ -636,7 +665,7 @@ export function InputPane({
 
       {/* Document Footer Bar & Primary CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px]">
           <span
             className={`font-mono font-medium ${
               isOverLimit ? "text-rose-600" : "text-slate-600"
@@ -644,6 +673,19 @@ export function InputPane({
           >
             {charCount.toLocaleString()} / {MAX_INPUT_CHARS.toLocaleString()} chars
           </span>
+
+          {isOverLimit && (
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={onTrimToLimit}
+              className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+            >
+              <Scissors className="h-3 w-3" />
+              Trim to {MAX_INPUT_CHARS.toLocaleString()} chars
+            </button>
+          )}
+
           <span className="text-slate-300">•</span>
           <span className="font-mono text-slate-500">
             {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
@@ -660,7 +702,14 @@ export function InputPane({
           data-tour="analyze-cta"
           disabled={!canAnalyze}
           onClick={onAnalyze}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+          title={
+            isOverLimit
+              ? `Trim input to ${MAX_INPUT_CHARS.toLocaleString()} characters or fewer before extracting`
+              : isEmpty
+                ? "Paste client notes or select a sample brief first"
+                : undefined
+          }
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
         >
           {isAnalyzing ? (
             <>
