@@ -664,8 +664,8 @@ export function InputPane({
       </div>
 
       {/* Document Footer Bar & Primary CTA */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px]">
+      <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px]">
           <span
             className={`font-mono font-medium ${
               isOverLimit ? "text-rose-600" : "text-slate-600"
@@ -709,7 +709,7 @@ export function InputPane({
                 ? "Paste client notes or select a sample brief first"
                 : undefined
           }
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 sm:ml-auto sm:w-auto"
         >
           {isAnalyzing ? (
             <>
