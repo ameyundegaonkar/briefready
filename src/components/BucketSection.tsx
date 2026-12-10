@@ -22,10 +22,13 @@ interface BucketSectionProps {
   variant: "confirmed" | "unclear";
   items: VerifiedRequirement[];
   activeSpan: QuoteSpan | null;
+  focusedCardId: string | null;
   onHighlight: (span: QuoteSpan, tone: HighlightTone) => void;
   onUpdate: (
     id: string,
-    patch: Partial<Pick<VerifiedRequirement, "statement" | "slot" | "clarifyingQuestion">>
+    patch: Partial<
+      Pick<VerifiedRequirement, "statement" | "slot" | "clarifyingQuestion">
+    >
   ) => void;
   onToggleStatus: (id: string, nextStatus: "confirmed" | "unclear") => void;
   onDelete: (id: string) => void;
@@ -44,6 +47,7 @@ export function BucketSection({
   variant,
   items,
   activeSpan,
+  focusedCardId,
   onHighlight,
   onUpdate,
   onToggleStatus,
@@ -80,15 +84,15 @@ export function BucketSection({
 
   return (
     <section
-      className={`rounded-xl border bg-white shadow-sm ${
-        isConfirmed ? "border-emerald-200/80" : "border-amber-200/80"
+      className={`overflow-hidden rounded-xl border bg-white shadow-sm ${
+        isConfirmed ? "border-emerald-200" : "border-amber-200"
       }`}
     >
       <div
         className={`flex items-center justify-between border-b px-4 py-3 ${
           isConfirmed
-            ? "border-emerald-100 bg-emerald-50/60"
-            : "border-amber-100 bg-amber-50/60"
+            ? "border-emerald-200/70 bg-emerald-50/70"
+            : "border-amber-200/70 bg-amber-50/70"
         }`}
       >
         <div className="flex items-center gap-2">
@@ -104,7 +108,7 @@ export function BucketSection({
           </h3>
         </div>
         <span
-          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+          className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold ${
             isConfirmed
               ? "bg-emerald-100 text-emerald-800"
               : "bg-amber-100 text-amber-800"
@@ -114,56 +118,71 @@ export function BucketSection({
         </span>
       </div>
 
-      <div className="divide-y divide-slate-100">
+      <div className="divide-y divide-slate-100 p-3 space-y-3">
         {items.length === 0 ? (
           <p className="px-4 py-6 text-center text-xs text-slate-500">
             {isConfirmed
-              ? "No confirmed requirements yet. Approve unclear items or re-check the source notes."
+              ? "No confirmed requirements yet. Approve unclear items or review source notes."
               : "No unclear or conflicting items flagged."}
           </p>
         ) : (
           items.map((item) => {
+            const cardId = `req-${item.id}`;
             const isEditing = editingId === item.id;
             const isActiveHighlight = isSameSpan(item.quoteSpan, activeSpan);
+            const isFocused = focusedCardId === cardId;
 
             return (
-              <div
+              <article
                 key={item.id}
-                className={`p-4 transition-colors ${
-                  isActiveHighlight
-                    ? isConfirmed
-                      ? "bg-emerald-50/40"
-                      : "bg-amber-50/40"
-                    : "hover:bg-slate-50/60"
+                id={`card-${cardId}`}
+                className={`rounded-xl border p-4 transition-all ${
+                  isFocused
+                    ? "animate-quote-pulse border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/40"
+                    : isConfirmed
+                      ? isActiveHighlight
+                        ? "border-emerald-300 bg-emerald-50/40 ring-1 ring-emerald-300"
+                        : "border-slate-200 bg-white hover:border-emerald-200"
+                      : isActiveHighlight
+                        ? "border-amber-400 bg-amber-50/50 ring-1 ring-amber-300"
+                        : "border-amber-200 bg-amber-50/20 hover:border-amber-300"
                 }`}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                    {getSlotLabel(item.slot)}
-                  </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                      isConfirmed
-                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
-                        : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"
-                    }`}
-                  >
-                    {item.verificationBadge}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {getSlotLabel(item.slot)}
+                    </span>
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
+                        isConfirmed
+                          ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+                          : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"
+                      }`}
+                    >
+                      {item.verificationBadge}
+                    </span>
+                  </div>
+
+                  {item.quoteSpan && (
+                    <span className="font-mono text-[10px] font-medium text-slate-400">
+                      chars {item.quoteSpan.start}–{item.quoteSpan.end}
+                    </span>
+                  )}
                 </div>
 
                 {isEditing ? (
                   <div className="mt-3 space-y-2.5">
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                        Category Slot
+                        Core Pillar / Slot
                       </label>
                       <select
                         value={draftSlot}
                         onChange={(e) =>
                           setDraftSlot(e.target.value as RequirementSlot)
                         }
-                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
                       >
                         {REQUIREMENT_SLOTS.map((slot) => (
                           <option key={slot} value={slot}>
@@ -181,7 +200,7 @@ export function BucketSection({
                         rows={2}
                         value={draftStatement}
                         onChange={(e) => setDraftStatement(e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
                       />
                     </div>
 
@@ -194,7 +213,7 @@ export function BucketSection({
                           rows={2}
                           value={draftQuestion}
                           onChange={(e) => setDraftQuestion(e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
                         />
                       </div>
                     )}
@@ -220,7 +239,7 @@ export function BucketSection({
                   </div>
                 ) : (
                   <>
-                    <p className="mt-2 text-sm font-medium text-slate-900">
+                    <p className="mt-2.5 text-sm font-medium leading-snug text-slate-900">
                       {item.statement}
                     </p>
 
@@ -236,10 +255,10 @@ export function BucketSection({
                             ? "Click to highlight in source text"
                             : undefined
                         }
-                        className={`mt-2 border-l-2 pl-3 text-xs italic text-slate-600 ${
+                        className={`mt-2.5 rounded-r-lg border-l-2 py-1.5 pl-3 pr-2 font-mono text-xs leading-relaxed text-slate-600 ${
                           isConfirmed
-                            ? "border-emerald-300"
-                            : "border-amber-300"
+                            ? "border-emerald-400 bg-emerald-50/40"
+                            : "border-amber-400 bg-amber-50/50"
                         } ${
                           item.quoteSpan
                             ? "cursor-pointer hover:text-slate-900"
@@ -251,9 +270,9 @@ export function BucketSection({
                     )}
 
                     {!isConfirmed && (
-                      <div className="mt-2.5 rounded-lg border border-amber-200/70 bg-amber-50/70 p-2.5">
-                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-                          Clarifying Question
+                      <div className="mt-3 rounded-lg border border-amber-200 bg-white p-2.5">
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+                          Editable Clarifying Question
                         </label>
                         <input
                           type="text"
@@ -263,8 +282,8 @@ export function BucketSection({
                               clarifyingQuestion: e.target.value,
                             })
                           }
-                          placeholder="Add clarifying question for client..."
-                          className="w-full rounded border border-amber-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-amber-400 focus:outline-none"
+                          placeholder="Customize the question to send to the client..."
+                          className="w-full rounded-md border border-amber-200 bg-amber-50/30 px-2.5 py-1.5 text-xs text-slate-800 focus:border-amber-400 focus:bg-white focus:outline-none"
                         />
                       </div>
                     )}
@@ -277,7 +296,7 @@ export function BucketSection({
                       <button
                         type="button"
                         onClick={() => onHighlight(item.quoteSpan!, variant)}
-                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                           isActiveHighlight
                             ? isConfirmed
                               ? "border-emerald-400 bg-emerald-100 text-emerald-900"
@@ -293,17 +312,17 @@ export function BucketSection({
                     <button
                       type="button"
                       onClick={() => startEditing(item)}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                     >
                       <Pencil className="h-3 w-3" />
-                      Inline Edit
+                      {isConfirmed ? "Edit" : "Edit Statement"}
                     </button>
 
                     {isConfirmed ? (
                       <button
                         type="button"
                         onClick={() => onToggleStatus(item.id, "unclear")}
-                        className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                        className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
                       >
                         <ArrowDownCircle className="h-3 w-3" />
                         Move to Unclear
@@ -312,24 +331,24 @@ export function BucketSection({
                       <button
                         type="button"
                         onClick={() => onToggleStatus(item.id, "confirmed")}
-                        className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-500"
                       >
                         <CheckCircle2 className="h-3 w-3" />
-                        Approve & Mark Confirmed
+                        Approve &amp; Confirm
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => onDelete(item.id)}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                     >
                       <Trash2 className="h-3 w-3" />
-                      Delete
+                      {isConfirmed ? "Delete" : "Dismiss"}
                     </button>
                   </div>
                 )}
-              </div>
+              </article>
             );
           })
         )}

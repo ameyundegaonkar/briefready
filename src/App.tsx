@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Lock,
+  Send,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -12,7 +13,13 @@ import { BucketSection } from "./components/BucketSection";
 import { MissingSlotsSection } from "./components/MissingSlotsSection";
 import { DeliverablesChecklist } from "./components/DeliverablesChecklist";
 import { QuestionsPanel } from "./components/QuestionsPanel";
-import { SummaryExport } from "./components/SummaryExport";
+import { DashboardSkeleton } from "./components/DashboardSkeleton";
+import { ExportModal } from "./components/ExportModal";
+import { PrintableBrief } from "./components/PrintableBrief";
+import {
+  ToastContainer,
+  type ToastMessage,
+} from "./components/ToastContainer";
 import { findQuoteSpan, verifyBrief } from "./lib/verifier";
 import type { SamplePreset } from "./lib/presets";
 import {
@@ -26,6 +33,8 @@ import {
 } from "./types/brief";
 
 const STORAGE_KEY = "briefready_workspace_v1";
+
+type FilterTab = "all" | "confirmed" | "unclear" | "missing";
 
 interface PersistedWorkspace {
   rawText: string;
@@ -55,17 +64,64 @@ function isCoreSlot(slot: string): slot is CoreSlot {
   return (CORE_SLOTS as readonly string[]).includes(slot);
 }
 
+function buildRiskBannerText(
+  openMissingCount: number,
+  unclearCount: number
+): string {
+  if (openMissingCount === 0 && unclearCount === 0) {
+    return "All 7 core pillars verified — brief is ready for client sign-off";
+  }
+
+  const parts: string[] = [];
+  if (openMissingCount > 0) {
+    parts.push(
+      `${openMissingCount} core ${
+        openMissingCount === 1 ? "pillar" : "pillars"
+      } unconfirmed`
+    );
+  }
+  if (unclearCount > 0) {
+    parts.push(
+      `${unclearCount} ambiguous ${unclearCount === 1 ? "item" : "items"}`
+    );
+  }
+
+  return `${parts.join(" and ")} need client sign-off before kickoff`;
+}
+
 export default function App() {
   const [initial] = useState<PersistedWorkspace>(() => loadPersistedWorkspace());
   const [rawText, setRawText] = useState<string>(initial.rawText);
   const [verifiedBrief, setVerifiedBrief] = useState<VerifiedBrief | null>(
     initial.verifiedBrief
   );
-  const [viewMode, setViewMode] = useState<"edit" | "grounding">("edit");
+  const [viewMode, setViewMode] = useState<"edit" | "grounding">(
+    initial.verifiedBrief ? "grounding" : "edit"
+  );
+  const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
   const [activeSpan, setActiveSpan] = useState<QuoteSpan | null>(null);
   const [activeTone, setActiveTone] = useState<HighlightTone>("confirmed");
+  const [activeHighlightTick, setActiveHighlightTick] = useState(0);
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const addToast = useCallback(
+    (message: string, tone: ToastMessage["tone"] = "success") => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev, { id, message, tone }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 2800);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   useEffect(() => {
     try {
@@ -76,31 +132,67 @@ export default function App() {
     }
   }, [rawText, verifiedBrief]);
 
+  useEffect(() => {
+    if (!focusedCardId) return;
+    const timer = window.setTimeout(() => {
+      setFocusedCardId(null);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [focusedCardId]);
+
   const handleSelectPreset = (preset: SamplePreset) => {
     setRawText(preset.rawText);
     setVerifiedBrief(null);
     setActiveSpan(null);
+    setFocusedCardId(null);
+    setActiveFilter("all");
     setViewMode("edit");
     setError(null);
+    addToast(`Loaded "${preset.label}" sample`, "info");
   };
 
   const handleReset = () => {
     setRawText("");
     setVerifiedBrief(null);
     setActiveSpan(null);
+    setFocusedCardId(null);
+    setActiveFilter("all");
     setViewMode("edit");
     setError(null);
+    setIsExportOpen(false);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // Ignore storage errors cleanly.
     }
+    addToast("Workspace reset", "info");
+  };
+
+  const handlePasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text) {
+        addToast("Clipboard is empty", "info");
+        return;
+      }
+      setRawText(text);
+      setError(null);
+      addToast("Pasted from clipboard");
+    } catch {
+      addToast("Clipboard access denied — use Cmd/Ctrl+V", "error");
+    }
+  };
+
+  const handleClearInput = () => {
+    setRawText("");
+    setError(null);
   };
 
   const handleAnalyze = async () => {
     setError(null);
     setIsAnalyzing(true);
     setActiveSpan(null);
+    setFocusedCardId(null);
 
     try {
       const response = await fetch("/api/analyze", {
@@ -135,7 +227,9 @@ export default function App() {
 
       const verified = verifyBrief(rawText, payload as RawExtractionResponse);
       setVerifiedBrief(verified);
-      setViewMode("edit");
+      setActiveFilter("all");
+      setViewMode("grounding");
+      addToast("Brief extracted & verified");
     } catch (err) {
       const message =
         err instanceof Error
@@ -150,7 +244,34 @@ export default function App() {
   const handleHighlight = (span: QuoteSpan, tone: HighlightTone) => {
     setActiveSpan(span);
     setActiveTone(tone);
+    setActiveHighlightTick((prev) => prev + 1);
     setViewMode("grounding");
+  };
+
+  const handleSelectSourceQuote = (
+    cardId: string,
+    span: QuoteSpan,
+    tone: HighlightTone
+  ) => {
+    setActiveSpan(span);
+    setActiveTone(tone);
+    setActiveHighlightTick((prev) => prev + 1);
+
+    if (activeFilter !== "all") {
+      const targetTab: FilterTab =
+        tone === "unclear" ? "unclear" : "confirmed";
+      if (activeFilter !== targetTab) {
+        setActiveFilter(targetTab);
+      }
+    }
+
+    setFocusedCardId(cardId);
+    window.setTimeout(() => {
+      const el = document.getElementById(`card-${cardId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 50);
   };
 
   const handleUpdateRequirement = (
@@ -234,6 +355,13 @@ export default function App() {
         missingSlots: updatedMissingSlots,
       };
     });
+
+    addToast(
+      nextStatus === "confirmed"
+        ? "Requirement confirmed"
+        : "Moved to Unclear items",
+      nextStatus === "confirmed" ? "success" : "info"
+    );
   };
 
   const handleDeleteRequirement = (id: string) => {
@@ -253,6 +381,7 @@ export default function App() {
         requirements: prev.requirements.filter((r) => r.id !== id),
       };
     });
+    addToast("Item removed", "info");
   };
 
   const handleResolveSlot = (slot: CoreSlot, answer: string) => {
@@ -267,6 +396,7 @@ export default function App() {
         ),
       };
     });
+    addToast("Pillar confirmed");
   };
 
   const handleReopenSlot = (slot: CoreSlot) => {
@@ -279,6 +409,7 @@ export default function App() {
         ),
       };
     });
+    addToast("Pillar reopened for review", "info");
   };
 
   const handleToggleDeliverable = (id: string) => {
@@ -313,6 +444,7 @@ export default function App() {
         deliverables: prev.deliverables.filter((d) => d.id !== id),
       };
     });
+    addToast("Deliverable removed", "info");
   };
 
   const handleAddDeliverable = (itemText: string) => {
@@ -335,6 +467,7 @@ export default function App() {
         deliverables: [...prev.deliverables, newDeliverable],
       };
     });
+    addToast("Deliverable added");
   };
 
   const handleUpdateQuestion = (target: {
@@ -375,6 +508,7 @@ export default function App() {
         ],
       };
     });
+    addToast("Custom question added");
   };
 
   const handleDeleteCustomQuestion = (id: string) => {
@@ -399,169 +533,353 @@ export default function App() {
     ? verifiedBrief.missingSlots.filter((m) => !m.isResolved).length
     : 0;
 
+  const isBriefReady =
+    verifiedBrief !== null &&
+    openMissingCount === 0 &&
+    unclearItems.length === 0;
+
+  const confirmedTabCount =
+    confirmedItems.length + (verifiedBrief?.deliverables.length ?? 0);
+  const allTabCount =
+    confirmedTabCount + unclearItems.length + openMissingCount;
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Header
-        rawText={rawText}
-        verifiedBrief={verifiedBrief}
-        isAnalyzing={isAnalyzing}
-        onSelectPreset={handleSelectPreset}
-        onReset={handleReset}
-      />
+    <>
+      <div className="min-h-screen bg-[#F8FAFC] text-slate-900 print:hidden">
+        <Header
+          rawText={rawText}
+          verifiedBrief={verifiedBrief}
+          isAnalyzing={isAnalyzing}
+          onSelectPreset={handleSelectPreset}
+          onReset={handleReset}
+          onOpenExport={() => setIsExportOpen(true)}
+        />
 
-      <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
-        <div className="lg:col-span-5">
-          <InputPane
-            rawText={rawText}
-            verifiedBrief={verifiedBrief}
-            viewMode={viewMode}
-            activeSpan={activeSpan}
-            activeTone={activeTone}
-            isAnalyzing={isAnalyzing}
-            error={error}
-            onChangeRawText={setRawText}
-            onChangeViewMode={setViewMode}
-            onClearHighlight={() => setActiveSpan(null)}
-            onAnalyze={handleAnalyze}
+        <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <InputPane
+              rawText={rawText}
+              verifiedBrief={verifiedBrief}
+              viewMode={viewMode}
+              activeSpan={activeSpan}
+              activeTone={activeTone}
+              activeHighlightTick={activeHighlightTick}
+              isAnalyzing={isAnalyzing}
+              error={error}
+              onChangeRawText={setRawText}
+              onChangeViewMode={setViewMode}
+              onClearHighlight={() => setActiveSpan(null)}
+              onSelectSourceQuote={handleSelectSourceQuote}
+              onPasteFromClipboard={handlePasteFromClipboard}
+              onClearInput={handleClearInput}
+              onAnalyze={handleAnalyze}
+            />
+          </div>
+
+          <div className="space-y-5 lg:col-span-7">
+            {isAnalyzing ? (
+              <DashboardSkeleton />
+            ) : !verifiedBrief ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 shadow-sm">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold tracking-tight text-slate-900">
+                      Quote-Grounded Verification Workspace
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Paste raw client messages on the left—or choose one of the
+                      3 sample presets above—then click{" "}
+                      <span className="font-semibold text-slate-800">
+                        Extract &amp; Verify Brief
+                      </span>
+                      . Every extracted statement is deterministically audited
+                      against character-level source spans before handoff.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      Bidirectional Grounding
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-800">
+                      Every confirmed claim maps to exact character offsets and
+                      syncs directly with inline highlights in the source text.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+                      <AlertTriangle className="h-4 w-4 text-amber-600" />
+                      Ambiguity &amp; Conflict Guard
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800">
+                      Automatically downgrades subjective buzzwords, unbounded
+                      scope, and conflicting dates or budgets for triage.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-950">
+                      <Sparkles className="h-4 w-4 text-indigo-600" />
+                      Client Handoff Suite
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-indigo-900">
+                      Export verified Markdown briefs, ready-to-send follow-up
+                      messages, or clean print/PDF sign-off sheets.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Dynamic Scope Risk Banner */}
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5 shadow-sm ${
+                    isBriefReady
+                      ? "border-emerald-200 bg-emerald-50/80"
+                      : "border-amber-200 bg-amber-50/70"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    {isBriefReady ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    )}
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">
+                        {verifiedBrief.projectTitle}
+                      </h2>
+                      <p
+                        className={`mt-0.5 text-xs font-medium ${
+                          isBriefReady ? "text-emerald-800" : "text-amber-900"
+                        }`}
+                      >
+                        {buildRiskBannerText(
+                          openMissingCount,
+                          unclearItems.length
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsExportOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Export &amp; Follow-Up
+                  </button>
+                </div>
+
+                {/* Filter Tabs */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    role="tablist"
+                    aria-label="Filter scope sections"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === "all"}
+                      onClick={() => setActiveFilter("all")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        activeFilter === "all"
+                          ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      All
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                          activeFilter === "all"
+                            ? "bg-slate-700 text-slate-100"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {allTabCount}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === "confirmed"}
+                      onClick={() => setActiveFilter("confirmed")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        activeFilter === "confirmed"
+                          ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-emerald-200 hover:bg-emerald-50/50"
+                      }`}
+                    >
+                      <CheckCircle2
+                        className={`h-3.5 w-3.5 ${
+                          activeFilter === "confirmed"
+                            ? "text-white"
+                            : "text-emerald-600"
+                        }`}
+                      />
+                      Confirmed
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                          activeFilter === "confirmed"
+                            ? "bg-emerald-700 text-white"
+                            : "bg-emerald-50 text-emerald-700"
+                        }`}
+                      >
+                        {confirmedTabCount}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === "unclear"}
+                      onClick={() => setActiveFilter("unclear")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        activeFilter === "unclear"
+                          ? "border-amber-600 bg-amber-600 text-white shadow-sm"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-amber-200 hover:bg-amber-50/50"
+                      }`}
+                    >
+                      <AlertTriangle
+                        className={`h-3.5 w-3.5 ${
+                          activeFilter === "unclear"
+                            ? "text-white"
+                            : "text-amber-600"
+                        }`}
+                      />
+                      Unclear
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                          activeFilter === "unclear"
+                            ? "bg-amber-700 text-white"
+                            : "bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {unclearItems.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeFilter === "missing"}
+                      onClick={() => setActiveFilter("missing")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        activeFilter === "missing"
+                          ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50/50"
+                      }`}
+                    >
+                      <Lock
+                        className={`h-3.5 w-3.5 ${
+                          activeFilter === "missing"
+                            ? "text-white"
+                            : "text-indigo-600"
+                        }`}
+                      />
+                      Missing Pillars
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                          activeFilter === "missing"
+                            ? "bg-indigo-700 text-white"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {openMissingCount}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Filtered Sections */}
+                {(activeFilter === "all" || activeFilter === "confirmed") && (
+                  <>
+                    <BucketSection
+                      variant="confirmed"
+                      items={confirmedItems}
+                      activeSpan={activeSpan}
+                      focusedCardId={focusedCardId}
+                      onHighlight={handleHighlight}
+                      onUpdate={handleUpdateRequirement}
+                      onToggleStatus={handleToggleRequirementStatus}
+                      onDelete={handleDeleteRequirement}
+                    />
+
+                    <DeliverablesChecklist
+                      deliverables={verifiedBrief.deliverables}
+                      activeSpan={activeSpan}
+                      focusedCardId={focusedCardId}
+                      onHighlight={handleHighlight}
+                      onToggleCheck={handleToggleDeliverable}
+                      onEdit={handleEditDeliverable}
+                      onDelete={handleDeleteDeliverable}
+                      onAdd={handleAddDeliverable}
+                    />
+                  </>
+                )}
+
+                {(activeFilter === "all" || activeFilter === "unclear") && (
+                  <BucketSection
+                    variant="unclear"
+                    items={unclearItems}
+                    activeSpan={activeSpan}
+                    focusedCardId={focusedCardId}
+                    onHighlight={handleHighlight}
+                    onUpdate={handleUpdateRequirement}
+                    onToggleStatus={handleToggleRequirementStatus}
+                    onDelete={handleDeleteRequirement}
+                  />
+                )}
+
+                {(activeFilter === "all" || activeFilter === "missing") && (
+                  <MissingSlotsSection
+                    missingSlots={verifiedBrief.missingSlots}
+                    onResolveSlot={handleResolveSlot}
+                    onReopenSlot={handleReopenSlot}
+                  />
+                )}
+
+                {(activeFilter === "all" || activeFilter === "unclear") && (
+                  <QuestionsPanel
+                    brief={verifiedBrief}
+                    onUpdateQuestion={handleUpdateQuestion}
+                    onAddCustomQuestion={handleAddCustomQuestion}
+                    onDeleteCustomQuestion={handleDeleteCustomQuestion}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </main>
+
+        {verifiedBrief && (
+          <ExportModal
+            isOpen={isExportOpen}
+            brief={verifiedBrief}
+            onClose={() => setIsExportOpen(false)}
+            onNotify={addToast}
           />
+        )}
+
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+
+      {/* Dedicated clean print layout for window.print() */}
+      {verifiedBrief && (
+        <div className="hidden print:block">
+          <PrintableBrief brief={verifiedBrief} />
         </div>
-
-        <div className="space-y-5 lg:col-span-7">
-          {!verifiedBrief ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 shadow-sm sm:p-8">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-emerald-400">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Deterministic Quote Verification Workspace
-                  </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Paste raw client messages on the left—or click one of the 3
-                    sample presets in the top bar—then run{" "}
-                    <span className="font-semibold text-slate-800">
-                      Extract & Verify Brief
-                    </span>
-                    . Every extracted claim is audited against 5 verification
-                    passes before entering your client-ready scope.
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    Verbatim Grounding
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-emerald-800">
-                    Matches exact character spans back to the source text;
-                    unmatched claims are automatically downgraded.
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
-                    <AlertTriangle className="h-4 w-4 text-amber-600" />
-                    Vague & Conflict Guard
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
-                    Flags buzzwords (&ldquo;modern&rdquo;, &ldquo;ASAP&rdquo;),
-                    unbounded scope (&ldquo;etc.&rdquo;), and conflicting
-                    timelines or budgets.
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                    <Sparkles className="h-4 w-4 text-slate-700" />
-                    7-Pillar Completeness
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    Enforces Goal, Deliverables, Users, Timeline, Budget,
-                    Constraints, and Approval Owner before sign-off.
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    {verifiedBrief.projectTitle}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Review verified quotes, resolve open decisions, and export a
-                    clean client confirmation summary.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                    {confirmedItems.length} Confirmed
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                    {unclearItems.length} Unclear
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                    <Lock className="h-3.5 w-3.5 text-slate-600" />
-                    {openMissingCount} Missing (&ldquo;To be confirmed&rdquo;)
-                  </span>
-                </div>
-              </div>
-
-              <BucketSection
-                variant="confirmed"
-                items={confirmedItems}
-                activeSpan={activeSpan}
-                onHighlight={handleHighlight}
-                onUpdate={handleUpdateRequirement}
-                onToggleStatus={handleToggleRequirementStatus}
-                onDelete={handleDeleteRequirement}
-              />
-
-              <BucketSection
-                variant="unclear"
-                items={unclearItems}
-                activeSpan={activeSpan}
-                onHighlight={handleHighlight}
-                onUpdate={handleUpdateRequirement}
-                onToggleStatus={handleToggleRequirementStatus}
-                onDelete={handleDeleteRequirement}
-              />
-
-              <MissingSlotsSection
-                missingSlots={verifiedBrief.missingSlots}
-                onResolveSlot={handleResolveSlot}
-                onReopenSlot={handleReopenSlot}
-              />
-
-              <DeliverablesChecklist
-                deliverables={verifiedBrief.deliverables}
-                activeSpan={activeSpan}
-                onHighlight={handleHighlight}
-                onToggleCheck={handleToggleDeliverable}
-                onEdit={handleEditDeliverable}
-                onDelete={handleDeleteDeliverable}
-                onAdd={handleAddDeliverable}
-              />
-
-              <QuestionsPanel
-                brief={verifiedBrief}
-                onUpdateQuestion={handleUpdateQuestion}
-                onAddCustomQuestion={handleAddCustomQuestion}
-                onDeleteCustomQuestion={handleDeleteCustomQuestion}
-              />
-
-              <SummaryExport brief={verifiedBrief} />
-            </>
-          )}
-        </div>
-      </main>
-    </div>
+      )}
+    </>
   );
 }

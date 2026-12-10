@@ -16,6 +16,7 @@ import type { HighlightTone } from "./InputPane";
 interface DeliverablesChecklistProps {
   deliverables: DeliverableItem[];
   activeSpan: QuoteSpan | null;
+  focusedCardId: string | null;
   onHighlight: (span: QuoteSpan, tone: HighlightTone) => void;
   onToggleCheck: (id: string) => void;
   onEdit: (id: string, itemText: string) => void;
@@ -26,6 +27,7 @@ interface DeliverablesChecklistProps {
 export function DeliverablesChecklist({
   deliverables,
   activeSpan,
+  focusedCardId,
   onHighlight,
   onToggleCheck,
   onEdit,
@@ -58,15 +60,15 @@ export function DeliverablesChecklist({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-4 py-3">
         <div className="flex items-center gap-2">
-          <ListChecks className="h-4 w-4 text-slate-600" />
+          <ListChecks className="h-4 w-4 text-emerald-600" />
           <h3 className="text-sm font-semibold text-slate-900">
             Deliverables Checklist
           </h3>
         </div>
-        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-800">
+        <span className="rounded-full bg-slate-200 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
           {checkedCount}/{deliverables.length} checked
         </span>
       </div>
@@ -78,15 +80,25 @@ export function DeliverablesChecklist({
           </p>
         ) : (
           deliverables.map((item) => {
+            const cardId = `deliv-${item.id}`;
             const isEditing = editingId === item.id;
             const isHighlighted =
               activeSpan !== null &&
               item.quoteSpan !== null &&
               activeSpan.start === item.quoteSpan.start &&
               activeSpan.end === item.quoteSpan.end;
+            const isFocused = focusedCardId === cardId;
 
             return (
-              <div key={item.id} className="p-3.5 hover:bg-slate-50/60">
+              <div
+                key={item.id}
+                id={`card-${cardId}`}
+                className={`p-3.5 transition-all ${
+                  isFocused
+                    ? "animate-quote-pulse bg-indigo-50/40 ring-2 ring-inset ring-indigo-500/40"
+                    : "hover:bg-slate-50/70"
+                }`}
+              >
                 <div className="flex items-start gap-2.5">
                   <button
                     type="button"
@@ -116,7 +128,7 @@ export function DeliverablesChecklist({
                               saveEdit(item.id);
                             }
                           }}
-                          className="flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-800 focus:border-slate-500 focus:outline-none"
+                          className="flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
                         />
                         <div className="flex items-center gap-1.5">
                           <button
@@ -144,24 +156,26 @@ export function DeliverablesChecklist({
                             className={`text-sm font-medium ${
                               item.checked
                                 ? "text-slate-900"
-                                : "text-slate-600"
+                                : "text-slate-500 line-through"
                             }`}
                           >
                             {item.item}
                           </span>
                           <span
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                            className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
                               item.isQuoteVerified
                                 ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
                                 : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"
                             }`}
                           >
-                            {item.verificationBadge}
+                            {item.quoteSpan
+                              ? `chars ${item.quoteSpan.start}–${item.quoteSpan.end}`
+                              : item.verificationBadge}
                           </span>
                         </div>
 
                         {item.exactQuote.trim().length > 0 && (
-                          <p className="mt-1 text-xs italic text-slate-500">
+                          <p className="mt-1 font-mono text-xs text-slate-500">
                             “{item.exactQuote}”
                           </p>
                         )}
@@ -189,7 +203,7 @@ export function DeliverablesChecklist({
                             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <Pencil className="h-3 w-3" />
-                            Inline Edit
+                            Edit
                           </button>
                           <button
                             type="button"
@@ -210,7 +224,7 @@ export function DeliverablesChecklist({
         )}
       </div>
 
-      <div className="border-t border-slate-200 bg-slate-50/50 p-3">
+      <div className="border-t border-slate-200 bg-slate-50/70 p-3">
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
             type="text"
@@ -222,8 +236,8 @@ export function DeliverablesChecklist({
                 handleAdd();
               }
             }}
-            placeholder="Add a deliverable item..."
-            className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+            placeholder="Add a manual deliverable item..."
+            className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
           />
           <button
             type="button"

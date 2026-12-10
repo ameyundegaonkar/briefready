@@ -130,3 +130,63 @@ export function formatClientSummary(brief: VerifiedBrief): string {
 
   return lines.join("\n");
 }
+
+/**
+ * Compiles a polite, ready-to-send client follow-up message grouping all open
+ * clarifying questions and unresolved core pillar questions for WhatsApp,
+ * Slack, or email.
+ */
+export function formatClientFollowUpMessage(brief: VerifiedBrief): string {
+  const unresolvedMissingSlots = brief.missingSlots.filter(
+    (item) => !item.isResolved
+  );
+  const unclearRequirements = brief.requirements.filter(
+    (req) => req.status === "unclear"
+  );
+
+  const seenQuestions = new Set<string>();
+  const questions: string[] = [];
+
+  const pushQuestion = (rawQuestion: string, contextLabel: string) => {
+    const trimmed = rawQuestion.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seenQuestions.has(key)) return;
+    seenQuestions.add(key);
+    questions.push(`${questions.length + 1}. [${contextLabel}] ${trimmed}`);
+  };
+
+  for (const unclear of unclearRequirements) {
+    pushQuestion(unclear.clarifyingQuestion, formatSlotLabel(unclear.slot));
+  }
+
+  for (const missing of unresolvedMissingSlots) {
+    pushQuestion(missing.question, missing.label);
+  }
+
+  for (const custom of brief.customQuestions ?? []) {
+    pushQuestion(custom.question, "Additional Question");
+  }
+
+  if (questions.length === 0) {
+    return [
+      `Hi there,`,
+      ``,
+      `Thanks for sharing the details for "${brief.projectTitle}". All 7 core project pillars are now verified with no open ambiguities.`,
+      ``,
+      `Please reply with a quick "Confirmed" so we can lock this scope and move into kickoff!`,
+    ].join("\n");
+  }
+
+  return [
+    `Hi there,`,
+    ``,
+    `Thanks for sending over the notes for "${brief.projectTitle}". Before we lock the scope and timeline, could you clarify ${
+      questions.length === 1 ? "this quick point" : `these ${questions.length} quick points`
+    }?`,
+    ``,
+    ...questions,
+    ``,
+    `Once we confirm these details, we'll share the finalized brief and kickoff plan. Thanks!`,
+  ].join("\n");
+}
