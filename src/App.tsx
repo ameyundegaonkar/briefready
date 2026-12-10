@@ -4,8 +4,6 @@ import {
   CheckCircle2,
   Lock,
   Send,
-  ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { Header } from "./components/Header";
 import { InputPane, type HighlightTone } from "./components/InputPane";
@@ -14,6 +12,7 @@ import { MissingSlotsSection } from "./components/MissingSlotsSection";
 import { DeliverablesChecklist } from "./components/DeliverablesChecklist";
 import { QuestionsPanel } from "./components/QuestionsPanel";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
+import { EmptyStateBlueprint } from "./components/EmptyStateBlueprint";
 import { ExportModal } from "./components/ExportModal";
 import { PrintableBrief } from "./components/PrintableBrief";
 import { ProductTour } from "./components/ProductTour";
@@ -601,62 +600,7 @@ export default function App() {
             {isAnalyzing ? (
               <DashboardSkeleton />
             ) : !verifiedBrief ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 shadow-sm">
-                    <ShieldCheck className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold tracking-tight text-slate-900">
-                      Quote-Grounded Verification Workspace
-                    </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Paste raw client messages on the left—or click one of the
-                      inline sample presets inside the editor—then click{" "}
-                      <span className="font-semibold text-slate-800">
-                        Extract &amp; Verify Brief
-                      </span>
-                      . Every extracted statement is deterministically audited
-                      against character-level source spans before handoff.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      Bidirectional Grounding
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-800">
-                      Every confirmed claim maps to exact character offsets and
-                      syncs directly with inline highlights in the source text.
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
-                      <AlertTriangle className="h-4 w-4 text-amber-600" />
-                      Ambiguity &amp; Conflict Guard
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800">
-                      Automatically downgrades subjective buzzwords, unbounded
-                      scope, and conflicting dates or budgets for triage.
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-950">
-                      <Sparkles className="h-4 w-4 text-indigo-600" />
-                      Client Handoff Suite
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-indigo-900">
-                      Export verified Markdown briefs, ready-to-send follow-up
-                      messages, or clean print/PDF sign-off sheets.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <EmptyStateBlueprint />
             ) : (
               <>
                 {/* Dynamic Scope Risk Banner */}

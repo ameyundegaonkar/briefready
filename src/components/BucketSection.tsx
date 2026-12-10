@@ -7,6 +7,7 @@ import {
   Highlighter,
   Pencil,
   Trash2,
+  Wand2,
   X,
 } from "lucide-react";
 import {
@@ -38,6 +39,27 @@ function getSlotLabel(slot: RequirementSlot): string {
   return slot === "other" ? "Additional Scope" : CORE_SLOT_LABELS[slot];
 }
 
+function buildCrispTemplate(slot: RequirementSlot): string {
+  switch (slot) {
+    case "goal":
+      return "Achieve [Confirm Measurable KPI, e.g., +25% qualified inquiries] within [Confirm Timeframe].";
+    case "deliverables":
+      return "Deliver [Confirm Exact Page / Feature List] meeting [Confirm Acceptance Criteria].";
+    case "targetUsers":
+      return "Primary users: [Confirm Segment / Role] completing [Confirm Core Action].";
+    case "timeline":
+      return "Staging review on [Confirm Review Date] and production launch by [Confirm Exact Date].";
+    case "budget":
+      return "Fixed budget of [Confirm Exact Amount & Currency] with [Confirm Milestone Split].";
+    case "constraints":
+      return "Must satisfy [Confirm Stack / Brand Tokens / Performance SLA < 2s & 320px responsive].";
+    case "approvalOwner":
+      return "Final sign-off owned solely by [Confirm Full Name, Title] within [Confirm SLA, e.g., 48h].";
+    case "other":
+      return "Confirmed requirement: [Confirm Exact Scope & Measurable Metric].";
+  }
+}
+
 function isSameSpan(a: QuoteSpan | null, b: QuoteSpan | null): boolean {
   if (!a || !b) return false;
   return a.start === b.start && a.end === b.end;
@@ -63,6 +85,13 @@ export function BucketSection({
   const startEditing = (item: VerifiedRequirement) => {
     setEditingId(item.id);
     setDraftStatement(item.statement);
+    setDraftSlot(item.slot);
+    setDraftQuestion(item.clarifyingQuestion);
+  };
+
+  const applyCrispTemplate = (item: VerifiedRequirement) => {
+    setEditingId(item.id);
+    setDraftStatement(buildCrispTemplate(item.slot));
     setDraftSlot(item.slot);
     setDraftQuestion(item.clarifyingQuestion);
   };
@@ -317,6 +346,17 @@ export function BucketSection({
                       <Pencil className="h-3 w-3" />
                       {isConfirmed ? "Edit" : "Edit Statement"}
                     </button>
+
+                    {!isConfirmed && (
+                      <button
+                        type="button"
+                        onClick={() => applyCrispTemplate(item)}
+                        className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <Wand2 className="h-3 w-3" />
+                        Use Crisp Template
+                      </button>
+                    )}
 
                     {isConfirmed ? (
                       <button
