@@ -26,7 +26,7 @@ BriefReady separates what the client actually said from what still needs clarifi
 ## Tech stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons
-- **Backend:** Vercel Serverless Function (`api/analyze.ts`) to keep `GEMINI_API_KEY` private
+- **Backend:** Vercel Serverless Function (`api/analyze.ts`) handling model requests server-side without exposing credentials to the browser
 - **AI & Verification:** `@google/genai` with JSON schema enforcement and automatic fallback (`gemini-3.5-flash-lite` → `gemini-2.5-flash-lite` → `gemini-3-flash-preview`), paired with a deterministic TypeScript substring/offset verifier (`src/lib/verifier.ts`)
 
 ## Changes from our Round 1 plan
