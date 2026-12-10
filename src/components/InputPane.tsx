@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ClipboardPaste,
   Eraser,
-  Eye,
   FileText,
+  Highlighter,
+  Info,
   Loader2,
   PencilLine,
   ScanSearch,
+  Sparkles,
   X,
 } from "lucide-react";
+import { SAMPLE_PRESETS, type SamplePreset } from "../lib/presets";
 import type { QuoteSpan, VerifiedBrief } from "../types/brief";
 
 export const MAX_INPUT_CHARS = 15_000;
@@ -47,6 +50,7 @@ interface InputPaneProps {
     span: QuoteSpan,
     tone: HighlightTone
   ) => void;
+  onSelectPreset: (preset: SamplePreset) => void;
   onPasteFromClipboard: () => void;
   onClearInput: () => void;
   onAnalyze: () => void;
@@ -123,11 +127,15 @@ export function InputPane({
   onChangeViewMode,
   onClearHighlight,
   onSelectSourceQuote,
+  onSelectPreset,
   onPasteFromClipboard,
   onClearInput,
   onAnalyze,
 }: InputPaneProps) {
   const activeMarkRef = useRef<HTMLElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const focusTextareaOnEditRef = useRef(false);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
 
   useEffect(() => {
     if (viewMode === "grounding" && activeSpan && activeMarkRef.current) {
@@ -138,7 +146,26 @@ export function InputPane({
     }
   }, [viewMode, activeSpan, activeHighlightTick]);
 
+  useEffect(() => {
+    if (viewMode === "edit" && focusTextareaOnEditRef.current) {
+      focusTextareaOnEditRef.current = false;
+      textareaRef.current?.focus();
+    }
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (verifiedBrief) {
+      setNoticeDismissed(false);
+    }
+  }, [verifiedBrief]);
+
+  const handleDoubleClickToEdit = () => {
+    focusTextareaOnEditRef.current = true;
+    onChangeViewMode("edit");
+  };
+
   const charCount = rawText.length;
+  const wordCount = rawText.trim() ? rawText.trim().split(/\s+/).length : 0;
   const isOverLimit = charCount > MAX_INPUT_CHARS;
   const isEmpty = rawText.trim().length === 0;
   const canAnalyze = !isAnalyzing && !isEmpty && !isOverLimit;
@@ -193,6 +220,17 @@ export function InputPane({
     return list;
   }, [verifiedBrief]);
 
+  const verifiedQuotesCount = useMemo(() => {
+    if (!verifiedBrief) return 0;
+    const reqCount = verifiedBrief.requirements.filter(
+      (r) => r.quoteSpan !== null
+    ).length;
+    const delivCount = verifiedBrief.deliverables.filter(
+      (d) => d.quoteSpan !== null
+    ).length;
+    return reqCount + delivCount;
+  }, [verifiedBrief]);
+
   const segments = useMemo(
     () => buildSourceSegments(sourceText, groundedItems, activeSpan),
     [sourceText, groundedItems, activeSpan]
@@ -201,58 +239,118 @@ export function InputPane({
   let attachedActiveRef = false;
 
   return (
-    <section className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-6.5rem)]">
-      {/* Pane Header & Mode Switcher */}
+    <section
+      data-tour="left-pane"
+      className="flex flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-sm lg:sticky lg:top-[80px] lg:max-h-[calc(100vh-6rem)]"
+    >
+      {/* Top Mode Switcher Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
         <div className="flex items-center gap-2">
           <FileText className="h-4 w-4 text-slate-500" />
           <h2 className="text-sm font-semibold text-slate-900">
-            Client Input &amp; Source
+            Client Brief Input
           </h2>
         </div>
 
         <div
           role="tablist"
-          aria-label="Input pane mode"
-          className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5"
+          aria-label="Editor and source grounding mode"
+          data-tour="grounding-toggle"
+          className="inline-flex rounded-lg border border-slate-200 bg-slate-100/90 p-0.5"
         >
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === "edit"}
             onClick={() => onChangeViewMode("edit")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
               viewMode === "edit"
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
             <PencilLine className="h-3.5 w-3.5" />
-            Edit Raw Text
+            Edit Brief Text
           </button>
+
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === "grounding" && verifiedBrief !== null}
             disabled={!verifiedBrief}
             onClick={() => onChangeViewMode("grounding")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
               viewMode === "grounding" && verifiedBrief
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <Eye className="h-3.5 w-3.5" />
-            Source Grounding View
+            <Highlighter className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Source Grounding</span>
+            {verifiedBrief && (
+              <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                {verifiedQuotesCount} verified quotes
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Inline Sample Preset Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/70 px-4 py-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+            <Sparkles className="h-3 w-3 text-indigo-500" />
+            Try a sample:
+          </span>
+          {SAMPLE_PRESETS.map((preset) => {
+            const isActive = rawText === preset.rawText;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={isAnalyzing}
+                onClick={() => onSelectPreset(preset)}
+                title={preset.description}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                  isActive
+                    ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={isAnalyzing}
+            onClick={onPasteFromClipboard}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+          >
+            <ClipboardPaste className="h-3 w-3 text-indigo-600" />
+            Paste
+          </button>
+          <button
+            type="button"
+            disabled={isAnalyzing || rawText.length === 0}
+            onClick={onClearInput}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+          >
+            <Eraser className="h-3 w-3" />
+            Clear
           </button>
         </div>
       </div>
 
       {isSourceStale && (
         <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-          Raw text changed after extraction. Re-run{" "}
+          Brief text edited after extraction. Re-run{" "}
           <span className="font-semibold">Extract &amp; Verify Brief</span> to
-          recompute character spans.
+          refresh character spans.
         </div>
       )}
 
@@ -266,11 +364,42 @@ export function InputPane({
         </div>
       )}
 
-      {/* Body */}
+      {/* Document Surface */}
       <div className="flex flex-1 flex-col overflow-hidden p-4">
         {viewMode === "grounding" && verifiedBrief ? (
-          <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs">
+          <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+            {/* Dismissible subtle Source Grounding notice */}
+            {!noticeDismissed && (
+              <div className="flex items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-indigo-900">
+                <div className="flex items-center gap-1.5">
+                  <Info className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                  <span>
+                    Showing verified quotes highlighted in source.{" "}
+                    <strong className="font-semibold">Double-click text</strong>{" "}
+                    or switch to{" "}
+                    <button
+                      type="button"
+                      onClick={handleDoubleClickToEdit}
+                      className="font-semibold underline decoration-indigo-300 underline-offset-2 hover:text-indigo-700"
+                    >
+                      Edit Brief Text
+                    </button>{" "}
+                    to make changes.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNoticeDismissed(true)}
+                  aria-label="Dismiss notice"
+                  className="rounded p-0.5 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-800"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Span Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-1.5 text-xs">
               {hasValidSpan && activeSpan ? (
                 <div className="flex items-center gap-2">
                   <span
@@ -286,12 +415,12 @@ export function InputPane({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-                  <span>Click any highlighted quote to jump to its card:</span>
-                  <span className="inline-flex items-center gap-1 text-emerald-700">
+                  <span>Click any highlight to jump to its card:</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
                     Confirmed
                   </span>
-                  <span className="inline-flex items-center gap-1 text-amber-700">
+                  <span className="inline-flex items-center gap-1 font-medium text-amber-700">
                     <span className="h-2 w-2 rounded-full bg-amber-500" />
                     Unclear
                   </span>
@@ -302,7 +431,7 @@ export function InputPane({
                 <button
                   type="button"
                   onClick={onClearHighlight}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
                 >
                   <X className="h-3 w-3" />
                   Clear highlight
@@ -310,7 +439,12 @@ export function InputPane({
               )}
             </div>
 
-            <div className="min-h-[320px] flex-1 overflow-y-auto whitespace-pre-wrap p-4 font-mono text-xs leading-relaxed text-slate-800 lg:min-h-0">
+            {/* Interactive Source Grounding Canvas (Double-click returns to Edit) */}
+            <div
+              onDoubleClick={handleDoubleClickToEdit}
+              title="Double-click anywhere to return to Edit Brief Text"
+              className="min-h-[320px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap p-4 font-mono text-xs leading-relaxed text-slate-800 lg:min-h-0"
+            >
               {segments.map((seg) => {
                 const slice = sourceText.slice(seg.start, seg.end);
                 const key = `${seg.start}-${seg.end}-${
@@ -395,55 +529,72 @@ export function InputPane({
             </div>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">
-                Paste client emails, WhatsApp/Slack threads, or meeting notes.
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={isAnalyzing}
-                  onClick={onPasteFromClipboard}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-                >
-                  <ClipboardPaste className="h-3 w-3 text-indigo-600" />
-                  Paste from Clipboard
-                </button>
-                <button
-                  type="button"
-                  disabled={isAnalyzing || rawText.length === 0}
-                  onClick={onClearInput}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
-                >
-                  <Eraser className="h-3 w-3" />
-                  Clear
-                </button>
-              </div>
-            </div>
-
+          <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15">
             <textarea
+              ref={textareaRef}
               value={rawText}
               onChange={(e) => onChangeRawText(e.target.value)}
-              placeholder="Paste raw client messages or discovery call notes here—or click a sample preset in the top bar..."
-              className="min-h-[320px] w-full flex-1 resize-y rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15 lg:min-h-[380px] lg:resize-none"
+              placeholder="Paste raw client emails, WhatsApp/Slack messages, or discovery call notes here—or pick one of the starter briefs below..."
+              className="min-h-[240px] w-full flex-1 resize-y bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none lg:min-h-[280px] lg:resize-none"
             />
+
+            {/* Empty-Canvas Starter Cards */}
+            {isEmpty && (
+              <div className="border-t border-slate-100 bg-slate-50/70 p-3">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Quick-Start Client Brief Examples
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {SAMPLE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={isAnalyzing}
+                      onClick={() => onSelectPreset(preset)}
+                      className="group flex flex-col items-start rounded-lg border border-slate-200 bg-white p-2.5 text-left transition-all hover:border-indigo-300 hover:bg-indigo-50/30 hover:shadow-xs"
+                    >
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 group-hover:bg-indigo-100 group-hover:text-indigo-700">
+                        {preset.sourceType}
+                      </span>
+                      <span className="mt-1.5 text-xs font-semibold text-slate-900">
+                        {preset.label}
+                      </span>
+                      <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                        {preset.description}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Footer CTA */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
-        <span
-          className={`font-mono text-xs font-medium ${
-            isOverLimit ? "text-rose-600" : "text-slate-500"
-          }`}
-        >
-          {charCount.toLocaleString()} / {MAX_INPUT_CHARS.toLocaleString()}
-        </span>
+      {/* Document Footer Bar & Primary CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <span
+            className={`font-mono font-medium ${
+              isOverLimit ? "text-rose-600" : "text-slate-600"
+            }`}
+          >
+            {charCount.toLocaleString()} / {MAX_INPUT_CHARS.toLocaleString()} chars
+          </span>
+          <span className="text-slate-300">•</span>
+          <span className="font-mono text-slate-500">
+            {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
+          </span>
+          <span className="hidden text-slate-300 sm:inline">•</span>
+          <span className="hidden items-center gap-1.5 text-slate-500 sm:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            Deterministic Offset Check Active
+          </span>
+        </div>
 
         <button
           type="button"
+          data-tour="analyze-cta"
           disabled={!canAnalyze}
           onClick={onAnalyze}
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"

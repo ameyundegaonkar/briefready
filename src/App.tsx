@@ -16,6 +16,7 @@ import { QuestionsPanel } from "./components/QuestionsPanel";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
 import { ExportModal } from "./components/ExportModal";
 import { PrintableBrief } from "./components/PrintableBrief";
+import { ProductTour } from "./components/ProductTour";
 import {
   ToastContainer,
   type ToastMessage,
@@ -33,6 +34,15 @@ import {
 } from "./types/brief";
 
 const STORAGE_KEY = "briefready_workspace_v1";
+const TOUR_STORAGE_KEY = "briefready_tour_seen";
+
+function hasSeenTour(): boolean {
+  try {
+    return window.localStorage.getItem(TOUR_STORAGE_KEY) === "true";
+  } catch {
+    return true;
+  }
+}
 
 type FilterTab = "all" | "confirmed" | "unclear" | "missing";
 
@@ -106,7 +116,17 @@ export default function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(() => !hasSeenTour());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const handleCloseTour = useCallback(() => {
+    setIsTourOpen(false);
+    try {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, "true");
+    } catch {
+      // Ignore storage errors cleanly.
+    }
+  }, []);
 
   const addToast = useCallback(
     (message: string, tone: ToastMessage["tone"] = "success") => {
@@ -550,9 +570,9 @@ export default function App() {
           rawText={rawText}
           verifiedBrief={verifiedBrief}
           isAnalyzing={isAnalyzing}
-          onSelectPreset={handleSelectPreset}
           onReset={handleReset}
           onOpenExport={() => setIsExportOpen(true)}
+          onOpenTour={() => setIsTourOpen(true)}
         />
 
         <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
@@ -570,6 +590,7 @@ export default function App() {
               onChangeViewMode={setViewMode}
               onClearHighlight={() => setActiveSpan(null)}
               onSelectSourceQuote={handleSelectSourceQuote}
+              onSelectPreset={handleSelectPreset}
               onPasteFromClipboard={handlePasteFromClipboard}
               onClearInput={handleClearInput}
               onAnalyze={handleAnalyze}
@@ -590,8 +611,8 @@ export default function App() {
                       Quote-Grounded Verification Workspace
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      Paste raw client messages on the left—or choose one of the
-                      3 sample presets above—then click{" "}
+                      Paste raw client messages on the left—or click one of the
+                      inline sample presets inside the editor—then click{" "}
                       <span className="font-semibold text-slate-800">
                         Extract &amp; Verify Brief
                       </span>
@@ -870,6 +891,8 @@ export default function App() {
             onNotify={addToast}
           />
         )}
+
+        <ProductTour isOpen={isTourOpen} onClose={handleCloseTour} />
 
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </div>
