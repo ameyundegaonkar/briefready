@@ -1,0 +1,342 @@
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import {
+  CORE_SLOTS,
+  REQUIREMENT_SLOTS,
+  type CoreSlot,
+  type ProposedStatus,
+  type RawCandidateExtraction,
+  type RawDeliverableExtraction,
+  type RawExtractionResponse,
+  type RequirementSlot,
+} from "../src/types/brief";
+
+const MAX_RAW_TEXT_LENGTH = 15000;
+const GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+const SYSTEM_INSTRUCTION = `You are BriefReady, a strict requirements extraction engine for messy client notes, emails, Slack threads, and meeting transcripts.
+
+CRITICAL GROUNDING RULES:
+1. Extract ONLY explicit facts directly stated in the provided rawText.
+2. Never infer, assume, extrapolate, or invent any unmentioned details, dates, budgets, metrics, stakeholders, or deliverables.
+3. Every "exactQuote" field and every non-empty "detectedSlots" value MUST be copied verbatim, character-for-character, from rawText (matching exact casing, punctuation, and whitespace).
+4. If a core slot (goal, deliverables, targetUsers, timeline, budget, constraints, approvalOwner) is not explicitly mentioned in rawText, its value in "detectedSlots" MUST be an empty string "".
+5. Evaluate clarity strictly: if a requirement relies on subjective, ambiguous, or unmeasurable wording (for example: "modern", "clean", "fast", "ASAP", "soon", "user-friendly", "scalable", "etc.", "nice", "intuitive", "roughly", "around"), you MUST set "proposedStatus" to "unclear" and write a concrete, targeted "clarifyingQuestion" that resolves the ambiguity.
+6. Set "proposedStatus" to "confirmed" ONLY when the statement is specific, unambiguous, and directly supported by the verbatim quote. For confirmed items, set "clarifyingQuestion" to "".
+7. For "projectTitle", provide a concise title derived strictly from what is mentioned in rawText (or "Untitled Project Brief" if no clear subject is stated).
+8. Populate "deliverablesChecklist" only with explicit tangible outputs or deliverables named in rawText, each paired with its verbatim "exactQuote".
+9. Assign unique sequential IDs such as "req-1", "req-2" for candidates and "deliv-1", "deliv-2" for deliverablesChecklist.`;
+
+const RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    projectTitle: {
+      type: Type.STRING,
+      description:
+        "Short project title derived from explicit topics in rawText.",
+    },
+    candidates: {
+      type: Type.ARRAY,
+      description:
+        "List of extracted candidate requirements grounded verbatim in rawText.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: {
+            type: Type.STRING,
+            description: "Unique identifier such as req-1, req-2.",
+          },
+          slot: {
+            type: Type.STRING,
+            format: "enum",
+            enum: [...REQUIREMENT_SLOTS],
+            description: "Target project brief slot for this requirement.",
+          },
+          statement: {
+            type: Type.STRING,
+            description:
+              "Concise normalized statement of the explicit requirement without adding new facts.",
+          },
+          proposedStatus: {
+            type: Type.STRING,
+            format: "enum",
+            enum: ["confirmed", "unclear"],
+            description:
+              "confirmed if concrete and unambiguous; unclear if vague, subjective, or incomplete.",
+          },
+          exactQuote: {
+            type: Type.STRING,
+            description:
+              "Character-for-character verbatim substring copied from rawText.",
+          },
+          clarifyingQuestion: {
+            type: Type.STRING,
+            description:
+              "Targeted question if proposedStatus is unclear; empty string if confirmed.",
+          },
+        },
+        required: [
+          "id",
+          "slot",
+          "statement",
+          "proposedStatus",
+          "exactQuote",
+          "clarifyingQuestion",
+        ],
+      },
+    },
+    deliverablesChecklist: {
+      type: Type.ARRAY,
+      description: "Explicit deliverables mentioned in rawText.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: {
+            type: Type.STRING,
+            description: "Unique identifier such as deliv-1, deliv-2.",
+          },
+          item: {
+            type: Type.STRING,
+            description: "Explicit deliverable name or output.",
+          },
+          exactQuote: {
+            type: Type.STRING,
+            description:
+              "Character-for-character verbatim substring copied from rawText.",
+          },
+        },
+        required: ["id", "item", "exactQuote"],
+      },
+    },
+    detectedSlots: {
+      type: Type.OBJECT,
+      description:
+        "Verbatim quote from rawText for each core slot, or empty string if unmentioned.",
+      properties: {
+        goal: { type: Type.STRING },
+        deliverables: { type: Type.STRING },
+        targetUsers: { type: Type.STRING },
+        timeline: { type: Type.STRING },
+        budget: { type: Type.STRING },
+        constraints: { type: Type.STRING },
+        approvalOwner: { type: Type.STRING },
+      },
+      required: [...CORE_SLOTS],
+    },
+  },
+  required: [
+    "projectTitle",
+    "candidates",
+    "deliverablesChecklist",
+    "detectedSlots",
+  ],
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isRequirementSlot(value: unknown): value is RequirementSlot {
+  return (
+    typeof value === "string" &&
+    (REQUIREMENT_SLOTS as readonly string[]).includes(value)
+  );
+}
+
+function isProposedStatus(value: unknown): value is ProposedStatus {
+  return value === "confirmed" || value === "unclear";
+}
+
+function parseRawTextBody(body: unknown): string | null {
+  if (typeof body === "string") {
+    try {
+      const parsed: unknown = JSON.parse(body);
+      if (isRecord(parsed) && typeof parsed.rawText === "string") {
+        return parsed.rawText;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  if (isRecord(body) && typeof body.rawText === "string") {
+    return body.rawText;
+  }
+
+  return null;
+}
+
+function validateCandidate(
+  value: unknown,
+  index: number
+): RawCandidateExtraction {
+  if (!isRecord(value)) {
+    throw new Error(`Invalid candidate at index ${index}.`);
+  }
+
+  const {
+    id,
+    slot,
+    statement,
+    proposedStatus,
+    exactQuote,
+    clarifyingQuestion,
+  } = value;
+
+  if (typeof id !== "string" || id.trim().length === 0) {
+    throw new Error(`Invalid candidate id at index ${index}.`);
+  }
+  if (!isRequirementSlot(slot)) {
+    throw new Error(`Invalid candidate slot at index ${index}.`);
+  }
+  if (typeof statement !== "string") {
+    throw new Error(`Invalid candidate statement at index ${index}.`);
+  }
+  if (!isProposedStatus(proposedStatus)) {
+    throw new Error(`Invalid candidate proposedStatus at index ${index}.`);
+  }
+  if (typeof exactQuote !== "string") {
+    throw new Error(`Invalid candidate exactQuote at index ${index}.`);
+  }
+  if (typeof clarifyingQuestion !== "string") {
+    throw new Error(`Invalid candidate clarifyingQuestion at index ${index}.`);
+  }
+
+  return {
+    id,
+    slot,
+    statement,
+    proposedStatus,
+    exactQuote,
+    clarifyingQuestion,
+  };
+}
+
+function validateDeliverable(
+  value: unknown,
+  index: number
+): RawDeliverableExtraction {
+  if (!isRecord(value)) {
+    throw new Error(`Invalid deliverable at index ${index}.`);
+  }
+
+  const { id, item, exactQuote } = value;
+
+  if (typeof id !== "string" || id.trim().length === 0) {
+    throw new Error(`Invalid deliverable id at index ${index}.`);
+  }
+  if (typeof item !== "string") {
+    throw new Error(`Invalid deliverable item at index ${index}.`);
+  }
+  if (typeof exactQuote !== "string") {
+    throw new Error(`Invalid deliverable exactQuote at index ${index}.`);
+  }
+
+  return { id, item, exactQuote };
+}
+
+function validateDetectedSlots(value: unknown): Record<CoreSlot, string> {
+  if (!isRecord(value)) {
+    throw new Error("Invalid detectedSlots object.");
+  }
+
+  const slots = {} as Record<CoreSlot, string>;
+  for (const slot of CORE_SLOTS) {
+    const slotValue = value[slot];
+    if (typeof slotValue !== "string") {
+      throw new Error(`Invalid detectedSlots.${slot} value.`);
+    }
+    slots[slot] = slotValue;
+  }
+  return slots;
+}
+
+function parseAndValidateExtraction(text: string): RawExtractionResponse {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("Model response was not valid JSON.");
+  }
+
+  if (!isRecord(parsed)) {
+    throw new Error("Model response must be a JSON object.");
+  }
+
+  if (typeof parsed.projectTitle !== "string") {
+    throw new Error("Model response is missing projectTitle.");
+  }
+
+  if (!Array.isArray(parsed.candidates)) {
+    throw new Error("Model response is missing candidates array.");
+  }
+
+  if (!Array.isArray(parsed.deliverablesChecklist)) {
+    throw new Error("Model response is missing deliverablesChecklist array.");
+  }
+
+  return {
+    projectTitle: parsed.projectTitle,
+    candidates: parsed.candidates.map(validateCandidate),
+    deliverablesChecklist: parsed.deliverablesChecklist.map(validateDeliverable),
+    detectedSlots: validateDetectedSlots(parsed.detectedSlots),
+  };
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ error: "Method not allowed. Use POST." });
+  }
+
+  const rawText = parseRawTextBody(req.body);
+  if (rawText === null || rawText.trim().length === 0) {
+    return res.status(400).json({
+      error: "Request body must include a non-empty 'rawText' string.",
+    });
+  }
+
+  if (rawText.length > MAX_RAW_TEXT_LENGTH) {
+    return res.status(400).json({
+      error: `rawText exceeds maximum length of ${MAX_RAW_TEXT_LENGTH} characters.`,
+    });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey.trim().length === 0) {
+    return res.status(500).json({
+      error: "Server configuration error: GEMINI_API_KEY is not configured.",
+    });
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: rawText,
+      config: {
+        systemInstruction: SYSTEM_INSTRUCTION,
+        responseMimeType: "application/json",
+        responseSchema: RESPONSE_SCHEMA,
+        temperature: 0.1,
+      },
+    });
+
+    const responseText = response.text;
+    if (!responseText) {
+      return res.status(502).json({
+        error: "Extraction failed: empty response received from Gemini.",
+      });
+    }
+
+    const validated = parseAndValidateExtraction(responseText);
+    return res.status(200).json(validated);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Unknown extraction error.";
+    return res.status(500).json({
+      error: `Failed to analyze brief: ${message}`,
+    });
+  }
+}
