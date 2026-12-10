@@ -1,15 +1,43 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
-import {
-  CORE_SLOTS,
-  REQUIREMENT_SLOTS,
-  type CoreSlot,
-  type ProposedStatus,
-  type RawCandidateExtraction,
-  type RawDeliverableExtraction,
-  type RawExtractionResponse,
-  type RequirementSlot,
-} from "../src/types/brief";
+
+const CORE_SLOTS = [
+  "goal",
+  "deliverables",
+  "targetUsers",
+  "timeline",
+  "budget",
+  "constraints",
+  "approvalOwner",
+] as const;
+
+const REQUIREMENT_SLOTS = [...CORE_SLOTS, "other"] as const;
+
+type CoreSlot = (typeof CORE_SLOTS)[number];
+type RequirementSlot = (typeof REQUIREMENT_SLOTS)[number];
+type ProposedStatus = "confirmed" | "unclear";
+
+interface RawCandidateExtraction {
+  id: string;
+  slot: RequirementSlot;
+  statement: string;
+  exactQuote: string;
+  proposedStatus: ProposedStatus;
+  clarifyingQuestion: string;
+}
+
+interface RawDeliverableExtraction {
+  id: string;
+  item: string;
+  exactQuote: string;
+}
+
+interface RawExtractionResponse {
+  projectTitle: string;
+  candidates: RawCandidateExtraction[];
+  deliverablesChecklist: RawDeliverableExtraction[];
+  detectedSlots: Record<CoreSlot, string>;
+}
 
 const MAX_RAW_TEXT_LENGTH = 15000;
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
