@@ -41,12 +41,3 @@ BriefReady separates what the client actually said from what still needs clarifi
 2. **File & chat-log upload (`.pdf`, `.eml`, `.txt`):** Drag-and-drop support for exported WhatsApp logs, raw email files, and RFP PDFs using client-side parsers.
 3. **Scope-creep checker & shareable review links:** Compare mid-project client requests against a locked v1 brief to flag out-of-scope additions, plus URL-compressed read-only links for client sign-off without needing accounts or a database.
 
-## Running locally
-
-```bash
-git clone https://github.com/ameyu-06/briefready.git
-cd briefready
-npm install
-cp .env.example .env.local   # add your GEMINI_API_KEY
-npx vercel dev
-```
