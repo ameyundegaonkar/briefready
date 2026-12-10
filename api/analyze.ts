@@ -40,7 +40,11 @@ interface RawExtractionResponse {
 }
 
 const MAX_RAW_TEXT_LENGTH = 15000;
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash-lite",
+  "gemini-3-flash-preview",
+] as const;
 
 const SYSTEM_INSTRUCTION = `You are BriefReady, a strict requirements extraction engine for messy client notes, emails, Slack threads, and meeting transcripts.
 
@@ -340,8 +344,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+    let lastError: unknown = null;
+
+    for (const model of GEMINI_MODELS) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          response = await ai.models.generateContent({
+            model,
       contents: rawText,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
@@ -350,6 +360,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         temperature: 0.1,
       },
     });
+          break;
+        } catch (err) {
+          lastError = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          const isTransient = msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("429") || msg.includes("overloaded");
+          if (!isTransient) throw err;
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 800));
+          }
+        }
+      }
+      if (response) break;
+    }
+
+    if (!response) {
+      throw lastError ?? new Error("All Gemini fallback models are temporarily busy.");
+    }
 
     const responseText = response.text;
     if (!responseText) {
