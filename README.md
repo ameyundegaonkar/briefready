@@ -37,7 +37,7 @@ BriefReady separates what the client actually said from what still needs clarifi
 
 ## Planned for Round 3
 
-1. **Client reply ingestion (v1 → v2 diff):** Paste a client reply email to automatically resolve matching open questions and highlight what changed from the initial brief.
-2. **File & chat-log upload (`.pdf`, `.eml`, `.txt`):** Drag-and-drop support for exported WhatsApp logs, raw email files, and RFP PDFs using client-side parsers.
-3. **Scope-creep checker & shareable review links:** Compare mid-project client requests against a locked v1 brief to flag out-of-scope additions, plus URL-compressed read-only links for client sign-off without needing accounts or a database.
+1. **Client Reply Re-Sync Loop (`v1 → v2` Brief Delta Engine):** Paste a client follow-up reply to automatically resolve matching "To be confirmed" scope items with character-offset quotes and highlight a side-by-side `v1 → v2` scope diff.
+2. **Project-Type Scope Profiles & Multi-Format Thread Ingestion (`.txt`, `.eml`, `.pdf`):** Automatic project-type detection (Website, Web App, Mobile App, Automation Tool) with tailored missing-pillar checks, plus client-side parsing for uploaded `.txt`, `.eml`, and `.pdf` threads.
+3. **Custom Question Selector, Tone Switcher & URL-Compressed Shareable Sign-Off Links:** Interactive question builder to toggle, reorder, or write custom questions, a WhatsApp vs. formal email tone switcher, and `lz-string` URL-compressed read-only links for client sign-off without accounts or a backend database.
 
