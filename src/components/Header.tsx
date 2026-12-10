@@ -4,8 +4,8 @@ import {
   HelpCircle,
   RotateCcw,
   Send,
-  ShieldCheck,
 } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
 import {
   CORE_SLOT_LABELS,
   CORE_SLOTS,
@@ -48,24 +48,7 @@ export function Header({
       <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
         {/* Left: Brand Identity */}
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 shadow-sm ring-1 ring-slate-800">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold tracking-tight text-slate-900 sm:text-base">
-                  BriefReady
-                </h1>
-                <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500 sm:inline-block">
-                  v1.0
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                Quote-Grounded Scope Verification
-              </p>
-            </div>
-          </div>
+          <BrandLogo />
 
           <div className="flex items-center gap-1.5 lg:hidden">
             <button

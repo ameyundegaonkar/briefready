@@ -1,0 +1,35 @@
+<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="32" height="32" rx="8" fill="#0F172A" />
+  <rect
+    x="0.5"
+    y="0.5"
+    width="31"
+    height="31"
+    rx="7.5"
+    stroke="rgba(255,255,255,0.12)"
+    stroke-width="1"
+  />
+  <path
+    d="M7.8 11.6L10.2 6L13.8 10.2H18.2L21.8 6L24.2 11.6V21.4C24.2 23.4 22.8 24.8 20.8 24.8H11.2C9.2 24.8 7.8 23.4 7.8 21.4V11.6Z"
+    fill="#FFFFFF"
+  />
+  <rect x="11.4" y="13.2" width="2.1" height="2.6" rx="1.05" fill="#0F172A" />
+  <rect x="18.5" y="13.2" width="2.1" height="2.6" rx="1.05" fill="#0F172A" />
+  <rect x="10.5" y="18" width="9.5" height="1.9" rx="0.95" fill="#6366F1" />
+  <rect x="10.5" y="21" width="6.5" height="1.9" rx="0.95" fill="#F59E0B" />
+  <circle
+    cx="23.5"
+    cy="23.5"
+    r="5.2"
+    fill="#10B981"
+    stroke="#0F172A"
+    stroke-width="1.5"
+  />
+  <path
+    d="M21.2 23.6L22.8 25.1L25.9 21.9"
+    stroke="#FFFFFF"
+    stroke-width="1.7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
