@@ -4,6 +4,11 @@ interface BrandLogoProps {
   showTagline?: boolean;
 }
 
+const CATTO_HEAD_PATH =
+  "M6.5 14L8.5 5.5L13.5 10.5Q16 9.8 18.5 10.5L23.5 5.5L25.5 14Q25.5 22.5 16 25.5Q6.5 22.5 6.5 14Z";
+const LEFT_EYE_PATH = "M10.5 15.5Q12.5 14 14 15.8Q12.2 16.8 10.5 15.5Z";
+const RIGHT_EYE_PATH = "M21.5 15.5Q19.5 14 18 15.8Q19.8 16.8 21.5 15.5Z";
+
 export function CattoMark({ className = "h-9 w-9" }: { className?: string }) {
   const gradientId = useId();
 
@@ -25,11 +30,11 @@ export function CattoMark({ className = "h-9 w-9" }: { className?: string }) {
           gradientUnits="userSpaceOnUse"
         >
           <stop offset="0%" stopColor="#0F172A" />
-          <stop offset="100%" stopColor="#1E1B4B" />
+          <stop offset="100%" stopColor="#312E81" />
         </linearGradient>
       </defs>
 
-      {/* Obsidian-indigo squircle container */}
+      {/* Deep midnight-indigo squircle container */}
       <rect width="32" height="32" rx="8" fill={`url(#${gradientId})`} />
       <rect
         x="0.5"
@@ -37,32 +42,30 @@ export function CattoMark({ className = "h-9 w-9" }: { className?: string }) {
         width="31"
         height="31"
         rx="7.5"
-        stroke="rgba(255,255,255,0.14)"
+        stroke="rgba(255,255,255,0.16)"
         strokeWidth="1"
       />
 
-      {/* Origami cat-head / document-bracket silhouette (pure negative space) */}
-      <path
-        d="M8 13L10.5 7.5L16 11.5L21.5 7.5L24 13L21.5 21.5L16 24.5L10.5 21.5Z"
-        stroke="#FFFFFF"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      {/* Bold iconic cat head silhouette */}
+      <path d={CATTO_HEAD_PATH} fill="#FFFFFF" />
 
-      {/* Emerald verification slash badge */}
+      {/* Expressive negative-space almond cat-eye cutouts */}
+      <path d={LEFT_EYE_PATH} fill="#1E1B4B" />
+      <path d={RIGHT_EYE_PATH} fill="#1E1B4B" />
+
+      {/* Emerald verification check badge */}
       <circle
-        cx="23.5"
-        cy="23.5"
-        r="4.5"
+        cx="24.5"
+        cy="24.5"
+        r="5"
         fill="#10B981"
         stroke="#0F172A"
         strokeWidth="1.5"
       />
       <path
-        d="M21.6 23.6L22.9 24.9L25.5 22.1"
+        d="M22.3 24.6L23.8 26.1L26.8 23"
         stroke="#FFFFFF"
-        strokeWidth="1.5"
+        strokeWidth="1.7"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

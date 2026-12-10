@@ -3,10 +3,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  FileCheck2,
   Info,
   Layers,
   Lock,
-  ShieldCheck,
+  ScanSearch,
   Sparkles,
   X,
 } from "lucide-react";
@@ -29,11 +30,11 @@ const PILLAR_BLUEPRINT: Record<
     auditFocus: "Intended audience segment & primary user actions",
   },
   timeline: {
-    title: "Timeline / Deadline",
+    title: "Timeline",
     auditFocus: "Firm dates & milestone conflict detection",
   },
   budget: {
-    title: "Budget / Pricing",
+    title: "Budget",
     auditFocus: "Approved amount, currency & conflicting quotes",
   },
   constraints: {
@@ -79,8 +80,11 @@ export function EmptyStateBlueprint() {
         {/* Top Row + How Verification Works Pill */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 shadow-sm">
-              <ShieldCheck className="h-5 w-5" />
+            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50 to-indigo-50 shadow-xs">
+              <FileCheck2 className="h-[18px] w-[18px] text-emerald-600" />
+              <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-md border border-indigo-200/80 bg-white shadow-2xs">
+                <ScanSearch className="h-2.5 w-2.5 text-indigo-600" />
+              </span>
             </div>
             <div>
               <h2 className="text-base font-bold tracking-tight text-slate-900">

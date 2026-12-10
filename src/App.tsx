@@ -21,6 +21,7 @@ import {
   type ToastMessage,
 } from "./components/ToastContainer";
 import { findQuoteSpan, verifyBrief } from "./lib/verifier";
+import { getBriefReadinessMetrics } from "./lib/summaryFormatter";
 import type { SamplePreset } from "./lib/presets";
 import {
   CORE_SLOTS,
@@ -556,6 +557,9 @@ export default function App() {
     verifiedBrief !== null &&
     openMissingCount === 0 &&
     unclearItems.length === 0;
+  const briefMetrics = verifiedBrief
+    ? getBriefReadinessMetrics(verifiedBrief)
+    : null;
 
   const confirmedTabCount =
     confirmedItems.length + (verifiedBrief?.deliverables.length ?? 0);
@@ -631,6 +635,21 @@ export default function App() {
                           unclearItems.length
                         )}
                       </p>
+                      {briefMetrics && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center rounded-md border border-slate-200/80 bg-white/90 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+                            Scope Readiness: {briefMetrics.readinessPercent}%
+                          </span>
+                          <span className="inline-flex items-center rounded-md border border-slate-200/80 bg-white/90 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+                            {briefMetrics.rawWordCount.toLocaleString()} raw{" "}
+                            {briefMetrics.rawWordCount === 1 ? "word" : "words"}{" "}
+                            → {briefMetrics.verifiedQuotesCount} verified{" "}
+                            {briefMetrics.verifiedQuotesCount === 1
+                              ? "quote"
+                              : "quotes"}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 

@@ -12,6 +12,7 @@ import type { VerifiedBrief } from "../types/brief";
 import {
   formatClientFollowUpMessage,
   formatClientSummary,
+  getBriefReadinessMetrics,
 } from "../lib/summaryFormatter";
 import { PrintableBrief } from "./PrintableBrief";
 
@@ -77,6 +78,7 @@ export function ExportModal({
 
   const markdownContent = formatClientSummary(brief);
   const followUpContent = formatClientFollowUpMessage(brief);
+  const metrics = getBriefReadinessMetrics(brief);
 
   const handleCopy = async (content: string, tab: ExportTab) => {
     const ok = await copyText(content);
@@ -120,7 +122,7 @@ export function ExportModal({
     >
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
             <h2
               id="export-modal-title"
@@ -132,6 +134,17 @@ export function ExportModal({
               Share a quote-grounded brief, send open clarifying questions, or
               print for sign-off.
             </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                Scope Readiness: {metrics.readinessPercent}%
+              </span>
+              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+                {metrics.rawWordCount.toLocaleString()} raw{" "}
+                {metrics.rawWordCount === 1 ? "word" : "words"} →{" "}
+                {metrics.verifiedQuotesCount} verified{" "}
+                {metrics.verifiedQuotesCount === 1 ? "quote" : "quotes"}
+              </span>
+            </div>
           </div>
           <button
             type="button"

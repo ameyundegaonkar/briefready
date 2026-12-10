@@ -5,6 +5,47 @@ import {
   type VerifiedBrief,
 } from "../types/brief";
 
+export interface BriefReadinessMetrics {
+  verifiedPillarsCount: number;
+  totalPillars: number;
+  readinessPercent: number;
+  rawWordCount: number;
+  verifiedQuotesCount: number;
+}
+
+/**
+ * Computes readiness percentage and raw-to-verified compression metrics for
+ * display in the review banner and export modal.
+ */
+export function getBriefReadinessMetrics(
+  brief: VerifiedBrief
+): BriefReadinessMetrics {
+  const unresolvedMissingCount = brief.missingSlots.filter(
+    (item) => !item.isResolved
+  ).length;
+  const verifiedPillarsCount = Math.max(
+    0,
+    CORE_SLOTS.length - unresolvedMissingCount
+  );
+  const readinessPercent = Math.round(
+    (verifiedPillarsCount / CORE_SLOTS.length) * 100
+  );
+  const rawWordCount = brief.rawText.trim()
+    ? brief.rawText.trim().split(/\s+/).length
+    : 0;
+  const verifiedQuotesCount =
+    brief.requirements.filter((req) => req.quoteSpan !== null).length +
+    brief.deliverables.filter((deliv) => deliv.quoteSpan !== null).length;
+
+  return {
+    verifiedPillarsCount,
+    totalPillars: CORE_SLOTS.length,
+    readinessPercent,
+    rawWordCount,
+    verifiedQuotesCount,
+  };
+}
+
 function formatSlotLabel(slot: RequirementSlot): string {
   if (slot === "other") {
     return "Additional Scope";
