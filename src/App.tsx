@@ -1291,6 +1291,7 @@ export default function App() {
                 hasInputText={rawText.trim().length > 0}
                 isAnalyzing={isAnalyzing}
                 onAnalyzeNow={handleAnalyzePreloadedOrSample}
+                onOpenTour={() => setIsTourOpen(true)}
               />
             ) : (
               <>

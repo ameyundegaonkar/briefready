@@ -327,7 +327,7 @@ export function InputPane({
         const file = e.dataTransfer.files?.[0];
         if (file) void handleFileUpload(file);
       }}
-      className={`flex flex-col rounded-xl border bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-colors lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-5.75rem)] ${
+      className={`flex flex-col rounded-xl border bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-colors lg:sticky lg:top-[76px] lg:min-h-[620px] lg:max-h-[calc(100vh-5.75rem)] ${
         isDraggingOver ? "border-[#18181B] ring-1 ring-[#18181B]" : "border-[#CBD5E1]"
       }`}
     >
