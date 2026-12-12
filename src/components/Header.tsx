@@ -187,39 +187,40 @@ export function Header({
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onOpenReplyModal}
+                title="Paste a client's follow-up reply to compute a v1 → v2 scope diff"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-40"
               >
                 <GitCompareArrows className="h-3.5 w-3.5 text-[#64748B]" />
-                <span className="hidden sm:inline">Reply Re-Sync</span>
-                <span className="sm:hidden">Reply</span>
+                <span>Reply Re-Sync</span>
               </button>
 
               <button
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onOpenSignOff}
+                title="Open read-only #signoff= client approval page in a new tab"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-40"
               >
                 <ExternalLink className="h-3.5 w-3.5 text-[#059669]" />
-                <span className="hidden sm:inline">Open Sign-Off</span>
-                <span className="sm:hidden">Sign-Off</span>
+                <span>Open Sign-Off</span>
               </button>
 
               <button
                 type="button"
                 disabled={isAnalyzing}
                 onClick={() => void handleCopyLink()}
+                title="Copy compressed shareable #signoff= link to clipboard"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-40"
               >
                 {copiedLink ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-[#059669]" />
-                    <span className="hidden md:inline">Copied</span>
+                    <span>Copied</span>
                   </>
                 ) : (
                   <>
                     <Link2 className="h-3.5 w-3.5 text-[#64748B]" />
-                    <span className="hidden md:inline">Copy Link</span>
+                    <span>Copy Link</span>
                   </>
                 )}
               </button>
@@ -231,11 +232,11 @@ export function Header({
               type="button"
               disabled={isAnalyzing}
               onClick={onReset}
-              title="Reset workspace"
-              aria-label="Reset workspace"
-              className="inline-flex items-center justify-center rounded-full border border-[#E6E5E0] bg-white p-1.5 text-[#64748B] transition-colors hover:border-rose-200 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:opacity-40"
+              title="Clear workspace and local saved draft"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#64748B] transition-colors hover:border-rose-200 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
             </button>
           )}
 
@@ -243,10 +244,11 @@ export function Header({
             type="button"
             disabled={!verifiedBrief || isAnalyzing}
             onClick={onOpenExport}
+            title="Export verified brief (.md, WhatsApp/Email follow-up, or PDF)"
             className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
           >
             <Send className="h-3.5 w-3.5" />
-            Export
+            <span>Export</span>
           </button>
         </div>
       </div>

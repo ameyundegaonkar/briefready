@@ -6,12 +6,14 @@ import {
   ChevronUp,
   ExternalLink,
   GitCompareArrows,
+  Link2,
   Lock,
   MessageSquareText,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { Header } from "./components/Header";
+import { SAMPLE_PRESETS } from "./lib/presets";
 import { InputPane, type HighlightTone } from "./components/InputPane";
 import { BucketSection } from "./components/BucketSection";
 import { MissingSlotsSection } from "./components/MissingSlotsSection";
@@ -166,6 +168,14 @@ function isValidVerifiedBrief(value: unknown): value is VerifiedBrief {
 }
 
 function loadPersistedWorkspace(): PersistedWorkspace {
+  const defaultRawText = SAMPLE_PRESETS[0]?.rawText ?? "";
+  const preloaded: PersistedWorkspace = {
+    rawText: defaultRawText,
+    v1Brief: null,
+    v2Brief: null,
+    briefDelta: null,
+    activeBriefView: "v1",
+  };
   const empty: PersistedWorkspace = {
     rawText: "",
     v1Brief: null,
@@ -176,7 +186,7 @@ function loadPersistedWorkspace(): PersistedWorkspace {
 
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return empty;
+    if (raw === null) return preloaded;
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -1161,6 +1171,17 @@ export default function App() {
     addToast("Project title updated", "info");
   };
 
+  const handleAnalyzePreloadedOrSample = () => {
+    if (rawText.trim().length > 0) {
+      void handleAnalyze();
+      return;
+    }
+    const defaultPreset = SAMPLE_PRESETS[0];
+    if (defaultPreset) {
+      void handleTrySamplePreset(defaultPreset);
+    }
+  };
+
   const scopeRisks = activeBrief ? analyzeScopeRisks(activeBrief) : [];
   const visibleRisks = showAllRisks ? scopeRisks : scopeRisks.slice(0, 2);
   const hiddenRiskCount = Math.max(0, scopeRisks.length - 2);
@@ -1270,8 +1291,9 @@ export default function App() {
               <DashboardSkeleton />
             ) : !activeBrief ? (
               <EmptyStateBlueprint
+                hasInputText={rawText.trim().length > 0}
                 isAnalyzing={isAnalyzing}
-                onTryPreset={handleTrySamplePreset}
+                onAnalyzeNow={handleAnalyzePreloadedOrSample}
               />
             ) : (
               <>
@@ -1332,6 +1354,53 @@ export default function App() {
                         Verified
                       </span>
                     </div>
+                  </div>
+
+                  {/* Clear Labeled Action Toolbar */}
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E6E5E0]/80 pt-3.5">
+                    <button
+                      type="button"
+                      disabled={isAnalyzing}
+                      onClick={handleOpenReplyModal}
+                      title="Paste or upload a client's follow-up reply to compute a v1 → v2 scope diff"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
+                    >
+                      <GitCompareArrows className="h-3.5 w-3.5 text-[#64748B]" />
+                      <span>Paste Client Reply (v1 → v2)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isAnalyzing}
+                      onClick={handleOpenQuickSignOffTab}
+                      title="Open read-only #signoff= client approval view in a new tab"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 text-[#059669]" />
+                      <span>Open Sign-Off View</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isAnalyzing}
+                      onClick={() => void handleCopyQuickSignOffLink()}
+                      title="Copy compressed lz-string #signoff= link for the client"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
+                    >
+                      <Link2 className="h-3.5 w-3.5 text-[#64748B]" />
+                      <span>Copy Sign-Off Link</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isAnalyzing}
+                      onClick={() => handleOpenExport("followup")}
+                      title="Export tailored WhatsApp or Formal Email clarifying questions"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-45"
+                    >
+                      <MessageSquareText className="h-3.5 w-3.5" />
+                      <span>Export Questions (WhatsApp / Email)</span>
+                    </button>
                   </div>
 
                   {/* Compact Kickoff Status Line */}
