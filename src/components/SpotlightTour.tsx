@@ -36,7 +36,7 @@ const TOUR_STEPS: readonly TourStep[] = [
     target: "header-actions",
     title: "Send Questions & Share Approval Page",
     description:
-      "Copy ready-to-send WhatsApp or Email questions for your client, or preview and share a read-only client approval link in one click.",
+      "Use the toolbar at the top of your project brief to rename it, add a client reply, copy ready-to-send WhatsApp or Email questions, or share a read-only client approval link.",
   },
 ] as const;
 

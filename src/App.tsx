@@ -4,14 +4,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
-  GitCompareArrows,
   Lock,
-  MessageSquareText,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { Header } from "./components/Header";
+import { OutputToolbar, type BriefVersionView } from "./components/OutputToolbar";
 import { SAMPLE_PRESETS } from "./lib/presets";
 import { InputPane, type HighlightTone } from "./components/InputPane";
 import { BucketSection } from "./components/BucketSection";
@@ -51,7 +49,6 @@ import type { SamplePreset } from "./lib/presets";
 import {
   CORE_SLOT_LABELS,
   CORE_SLOTS,
-  PROJECT_TYPES,
   REQUIREMENT_SLOTS,
   type BriefDelta,
   type CoreSlot,
@@ -76,7 +73,6 @@ function hasCompletedTour(): boolean {
 }
 
 type FilterTab = "all" | "confirmed" | "unclear" | "missing";
-type BriefVersionView = "v1" | "v2" | "diff";
 
 interface PersistedWorkspace {
   rawText: string;
@@ -715,6 +711,16 @@ export default function App() {
     }, 60);
   };
 
+  const handleChangeProjectTitle = (nextTitle: string) => {
+    setV1Brief((prev) =>
+      prev ? { ...prev, projectTitle: nextTitle } : prev
+    );
+    setV2Brief((prev) =>
+      prev ? { ...prev, projectTitle: nextTitle } : prev
+    );
+    addToast("Project title updated", "info");
+  };
+
   const handleChangeProjectType = (nextType: ProjectType) => {
     updateActiveBrief((prev) => ({
       ...prev,
@@ -1172,18 +1178,9 @@ export default function App() {
     <>
       <div className="min-h-screen overflow-x-hidden bg-[#F4F6F9] text-[#0F172A] print:hidden">
         <Header
-          rawText={rawText}
-          verifiedBrief={activeBrief}
-          hasV2={Boolean(v2Brief && briefDelta)}
-          activeBriefView={activeBriefView}
+          hasActiveWorkspace={rawText.length > 0 || Boolean(activeBrief)}
           isAnalyzing={isAnalyzing}
-          onChangeBriefView={handleChangeBriefView}
-          onChangeProjectType={handleChangeProjectType}
-          onOpenReplyModal={handleOpenReplyModal}
-          onOpenSignOff={handleOpenQuickSignOffTab}
-          onCopySignOffLink={handleCopyQuickSignOffLink}
           onReset={handleReset}
-          onOpenExport={() => handleOpenExport("markdown")}
           onOpenTour={() => setIsTourOpen(true)}
         />
 
@@ -1280,50 +1277,35 @@ export default function App() {
               />
             ) : (
               <>
-                {/* Executive Spec Header: Readiness Score + Status + Collapsible Alignment Notes */}
-                <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-base font-semibold tracking-tight text-[#0F172A]">
-                          {activeBrief.projectTitle}
-                        </h1>
-                        <label className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-0.5 text-[11px] font-medium text-[#334155]">
-                          <span>Type:</span>
-                          <select
-                            aria-label="Project Type"
-                            value={
-                              activeBrief.projectType ?? "General Software"
-                            }
-                            onChange={(e) =>
-                              handleChangeProjectType(
-                                e.target.value as ProjectType
-                              )
-                            }
-                            className="cursor-pointer bg-transparent font-semibold text-[#0F172A] focus:outline-none"
-                          >
-                            {PROJECT_TYPES.map((type) => (
-                              <option key={type} value={type}>
-                                {type}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
+                <OutputToolbar
+                  brief={activeBrief}
+                  hasV2={Boolean(v2Brief && briefDelta)}
+                  activeBriefView={activeBriefView}
+                  isAnalyzing={isAnalyzing}
+                  onChangeTitle={handleChangeProjectTitle}
+                  onChangeProjectType={handleChangeProjectType}
+                  onChangeBriefView={handleChangeBriefView}
+                  onOpenReplyModal={handleOpenReplyModal}
+                  onOpenSignOff={handleOpenQuickSignOffTab}
+                  onCopySignOffLink={handleCopyQuickSignOffLink}
+                  onOpenExport={() => handleOpenExport("markdown")}
+                />
 
-                      <p className="mt-1 text-xs text-[#334155]">
-                        {buildRiskBannerText(
-                          openMissingCount,
-                          unclearItems.length
-                        )}
-                        {briefMetrics && (
-                          <span className="ml-2 font-mono text-[11px] tabular-nums text-[#334155]">
-                            ({briefMetrics.rawWordCount.toLocaleString()} words →{" "}
-                            {briefMetrics.verifiedQuotesCount} exact quotes)
-                          </span>
-                        )}
-                      </p>
-                    </div>
+                {/* Executive Spec Card: Readiness Score + Status + Collapsible Alignment Notes */}
+                <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-[#334155]">
+                      {buildRiskBannerText(
+                        openMissingCount,
+                        unclearItems.length
+                      )}
+                      {briefMetrics && (
+                        <span className="ml-2 font-mono text-[11px] tabular-nums text-[#334155]">
+                          ({briefMetrics.rawWordCount.toLocaleString()} words →{" "}
+                          {briefMetrics.verifiedQuotesCount} exact quotes)
+                        </span>
+                      )}
+                    </p>
 
                     <div
                       className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
@@ -1343,72 +1325,42 @@ export default function App() {
                   <div
                     className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
                       criticalDecisionsNeeded > 0
-                        ? "border-rose-200 bg-rose-50/75"
+                        ? "border-amber-200 bg-[#FFFBEB]"
                         : "border-emerald-200 bg-emerald-50/75"
                     }`}
                   >
                     {criticalDecisionsNeeded > 0 ? (
-                      <>
-                        <div className="flex items-center gap-2 text-rose-700">
-                          <ShieldAlert className="h-4 w-4 shrink-0" />
-                          <span>
-                            <strong className="font-semibold">
-                              Waiting on{" "}
-                              <span className="font-mono tabular-nums">
-                                {criticalDecisionsNeeded}
-                              </span>{" "}
-                              Essential{" "}
-                              {criticalDecisionsNeeded === 1
-                                ? "Decision"
-                                : "Decisions"}
-                            </strong>
-                            <span className="ml-1.5 text-[#334155]">
-                              ({criticalBlockingLabels.join(", ")})
-                            </span>
+                      <div className="flex items-center gap-2 text-amber-800">
+                        <ShieldAlert className="h-4 w-4 shrink-0 text-[#D97706]" />
+                        <span>
+                          <strong className="font-semibold">
+                            Waiting on{" "}
+                            <span className="font-mono tabular-nums">
+                              {criticalDecisionsNeeded}
+                            </span>{" "}
+                            Essential{" "}
+                            {criticalDecisionsNeeded === 1
+                              ? "Decision"
+                              : "Decisions"}
+                          </strong>
+                          <span className="ml-1.5 text-[#334155]">
+                            ({criticalBlockingLabels.join(", ")})
                           </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={handleOpenReplyModal}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:bg-slate-50"
-                          >
-                            <GitCompareArrows className="h-3 w-3" />
-                            Add Client Reply
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenExport("followup")}
-                            className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
-                          >
-                            <MessageSquareText className="h-3 w-3" />
-                            Copy Questions / Export
-                          </button>
-                        </div>
-                      </>
+                        </span>
+                      </div>
                     ) : (
-                      <>
-                        <div className="flex items-center gap-2 text-emerald-700">
-                          <ShieldCheck className="h-4 w-4 shrink-0" />
-                          <span>
-                            <strong className="font-semibold">
-                              Ready to Start — All Key Details Confirmed
-                            </strong>
-                            <span className="ml-1.5 text-[#334155]">
-                              Budget, timeline, and main deliverables are backed by
-                              exact quotes.
-                            </span>
+                      <div className="flex items-center gap-2 text-emerald-700">
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        <span>
+                          <strong className="font-semibold">
+                            Ready to Start — All Key Details Confirmed
+                          </strong>
+                          <span className="ml-1.5 text-[#334155]">
+                            Budget, timeline, and main deliverables are backed by
+                            exact quotes.
                           </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleOpenQuickSignOffTab}
-                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-3 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          Preview Approval Page
-                        </button>
-                      </>
+                        </span>
+                      </div>
                     )}
                   </div>
 
@@ -1488,60 +1440,6 @@ export default function App() {
                     </div>
                   )}
                 </section>
-
-                {/* Mobile/Tablet Brief Version Switcher */}
-                {v2Brief && briefDelta && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6E5E0] bg-white px-3.5 py-2 md:hidden">
-                    <span className="text-xs font-medium text-[#64748B]">
-                      Version:
-                    </span>
-                    <div
-                      role="tablist"
-                      aria-label="Mobile brief version switcher"
-                      className="inline-flex rounded-full border border-[#E6E5E0] bg-[#FAF9F6] p-0.5"
-                    >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeBriefView === "v1"}
-                        onClick={() => handleChangeBriefView("v1")}
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                          activeBriefView === "v1"
-                            ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                            : "text-[#64748B] hover:text-[#18181B]"
-                        }`}
-                      >
-                        Original Brief
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeBriefView === "v2"}
-                        onClick={() => handleChangeBriefView("v2")}
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                          activeBriefView === "v2"
-                            ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                            : "text-[#64748B] hover:text-[#18181B]"
-                        }`}
-                      >
-                        Updated Brief
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeBriefView === "diff"}
-                        onClick={() => handleChangeBriefView("diff")}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                          activeBriefView === "diff"
-                            ? "bg-[#18181B] text-white"
-                            : "text-[#64748B] hover:text-[#18181B]"
-                        }`}
-                      >
-                        What Changed
-                      </button>
-                    </div>
-                  </div>
-                )}
 
                 {activeBriefView === "diff" && briefDelta ? (
                   <DiffView
