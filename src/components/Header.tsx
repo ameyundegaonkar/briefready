@@ -1,11 +1,11 @@
 import {
-  AlertTriangle,
-  CheckCircle2,
+  ExternalLink,
+  GitCompareArrows,
   HelpCircle,
   RotateCcw,
   Send,
 } from "lucide-react";
-import { BrandLogo } from "./BrandLogo";
+import { CattoMark } from "./BrandLogo";
 import {
   CORE_SLOT_LABELS,
   CORE_SLOTS,
@@ -13,10 +13,17 @@ import {
   type VerifiedBrief,
 } from "../types/brief";
 
+export type BriefVersionView = "v1" | "v2" | "diff";
+
 interface HeaderProps {
   rawText: string;
   verifiedBrief: VerifiedBrief | null;
+  hasV2: boolean;
+  activeBriefView: BriefVersionView;
   isAnalyzing: boolean;
+  onChangeBriefView: (view: BriefVersionView) => void;
+  onOpenReplyModal: () => void;
+  onOpenSignOff: () => void;
   onReset: () => void;
   onOpenExport: () => void;
   onOpenTour: () => void;
@@ -25,7 +32,12 @@ interface HeaderProps {
 export function Header({
   rawText,
   verifiedBrief,
+  hasV2,
+  activeBriefView,
   isAnalyzing,
+  onChangeBriefView,
+  onOpenReplyModal,
+  onOpenSignOff,
   onReset,
   onOpenExport,
   onOpenTour,
@@ -44,125 +56,164 @@ export function Header({
     : 0;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-        {/* Left: Brand Identity */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <BrandLogo />
-
-          <div className="flex flex-wrap items-center gap-1.5 lg:hidden">
-            <button
-              type="button"
-              onClick={onOpenTour}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <HelpCircle className="h-3.5 w-3.5 text-indigo-600" />
-              <span className="hidden sm:inline">Quick Tour</span>
-              <span className="sm:hidden">Tour</span>
-            </button>
-            <button
-              type="button"
-              disabled={isAnalyzing || (!rawText && !verifiedBrief)}
-              onClick={onReset}
-              aria-label="Reset workspace"
-              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-rose-100 disabled:bg-rose-50/40 disabled:text-rose-300"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={!verifiedBrief || isAnalyzing}
-              onClick={onOpenExport}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-            >
-              <Send className="h-3.5 w-3.5" />
-              Export
-            </button>
-          </div>
-        </div>
-
-        {/* Center: 7-Segment Scope Readiness Bar + Ambiguity Badge */}
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-slate-800">
-                {verifiedPillarsCount}/{CORE_SLOTS.length} Core Pillars Verified
+    <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white print:hidden">
+      <div className="mx-auto flex min-h-[56px] max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
+        {/* Left: Mark + BriefReady + Active Project Title & Type Badge */}
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex items-center gap-2">
+            <CattoMark className="h-7 w-7 shrink-0" />
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-semibold tracking-tight text-slate-900">
+                BriefReady
               </span>
-              {verifiedBrief && (
-                <span className="font-mono text-[10px] font-medium text-slate-500">
-                  {Math.round(
-                    (verifiedPillarsCount / CORE_SLOTS.length) * 100
-                  )}
-                  %
-                </span>
-              )}
+              <span className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-500 sm:inline-block">
+                by Catto
+              </span>
             </div>
-            <div
-              className="flex items-center gap-1"
-              role="progressbar"
-              aria-valuenow={verifiedPillarsCount}
-              aria-valuemin={0}
-              aria-valuemax={CORE_SLOTS.length}
-              aria-label="Core project pillars verified"
-            >
-              {CORE_SLOTS.map((slot) => {
-                const isVerified =
-                  verifiedBrief !== null && !unresolvedSlotSet.has(slot);
-                return (
+          </div>
+
+          {verifiedBrief ? (
+            <>
+              <span className="hidden h-4 w-px bg-slate-200 sm:inline-block" />
+              <div className="hidden min-w-0 items-center gap-2 sm:flex">
+                <span className="max-w-[180px] truncate text-xs font-medium text-slate-800 xl:max-w-[240px]">
+                  {verifiedBrief.projectTitle}
+                </span>
+                <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                  {verifiedBrief.projectType ?? "General Software"}
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                    verifiedPillarsCount === CORE_SLOTS.length &&
+                    unclearCount === 0
+                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+                      : "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200"
+                  }`}
+                  title={`${verifiedPillarsCount}/${CORE_SLOTS.length} core pillars verified`}
+                >
+                  {verifiedPillarsCount}/{CORE_SLOTS.length}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="hidden items-center gap-1.5 md:flex">
+              <span className="h-4 w-px bg-slate-200" />
+              <div
+                className="flex items-center gap-1"
+                aria-label="Core pillars progress"
+              >
+                {CORE_SLOTS.map((slot) => (
                   <span
                     key={slot}
-                    title={`${CORE_SLOT_LABELS[slot]}: ${
-                      isVerified ? "Verified" : "To be confirmed"
-                    }`}
-                    className={`h-2 w-5 rounded-full transition-all duration-300 sm:w-7 ${
-                      isVerified
-                        ? "bg-emerald-500 shadow-[0_0_0_1px_rgba(16,185,129,0.2)]"
-                        : "bg-slate-200"
-                    }`}
+                    title={CORE_SLOT_LABELS[slot]}
+                    className="h-1.5 w-4 rounded-full bg-slate-200"
                   />
-                );
-              })}
+                ))}
+              </div>
+              <span className="font-mono text-[11px] tabular-nums text-slate-500">
+                0/{CORE_SLOTS.length}
+              </span>
             </div>
-          </div>
-
-          <div className="h-6 w-px bg-slate-200" />
-
-          {!verifiedBrief ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600">
-              Ready to analyze
-            </span>
-          ) : unclearCount > 0 ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-              {unclearCount} {unclearCount === 1 ? "Ambiguity" : "Ambiguities"}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              0 Ambiguities
-            </span>
           )}
         </div>
 
-        {/* Right: Quick Tour + Reset + Export CTA */}
-        <div className="hidden items-center gap-2 lg:flex">
+        {/* Center: Segmented View Switcher (v1 Brief | v2 Updated | v1 -> v2 Diff) */}
+        {hasV2 && (
+          <div
+            role="tablist"
+            aria-label="Brief version switcher"
+            className="inline-flex rounded-md border border-[#E2E8F0] bg-slate-50 p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBriefView === "v1"}
+              onClick={() => onChangeBriefView("v1")}
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                activeBriefView === "v1"
+                  ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              v1 Brief
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBriefView === "v2"}
+              onClick={() => onChangeBriefView("v2")}
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                activeBriefView === "v2"
+                  ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              v2 Updated
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBriefView === "diff"}
+              onClick={() => onChangeBriefView("diff")}
+              className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                activeBriefView === "diff"
+                  ? "bg-blue-600 text-white shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <GitCompareArrows className="h-3 w-3" />
+              v1 → v2 Diff
+            </button>
+          </div>
+        )}
+
+        {/* Right: Primary Actions */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {verifiedBrief && (
+            <>
+              <button
+                type="button"
+                disabled={isAnalyzing}
+                onClick={onOpenReplyModal}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+              >
+                <GitCompareArrows className="h-3.5 w-3.5 text-blue-600" />
+                <span className="hidden sm:inline">Reply Re-Sync</span>
+                <span className="sm:hidden">Reply</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isAnalyzing}
+                onClick={onOpenSignOff}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="hidden sm:inline">Open Sign-Off</span>
+                <span className="sm:hidden">Sign-Off</span>
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             onClick={onOpenTour}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-indigo-200 hover:bg-indigo-50/60 hover:text-indigo-700"
+            title="Quick product tour"
+            className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
           >
-            <HelpCircle className="h-3.5 w-3.5 text-indigo-600" />
-            Quick Tour
+            <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
+            <span className="hidden xl:inline">Tour</span>
           </button>
 
           <button
             type="button"
             disabled={isAnalyzing || (!rawText && !verifiedBrief)}
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-rose-100 disabled:bg-rose-50/40 disabled:text-rose-300"
+            title="Reset workspace"
+            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-rose-100 disabled:bg-rose-50/40 disabled:text-rose-300"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset
+            <span className="hidden xl:inline">Reset</span>
           </button>
 
           <button
@@ -170,10 +221,10 @@ export function Header({
             data-tour="export-cta"
             disabled={!verifiedBrief || isAnalyzing}
             onClick={onOpenExport}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
           >
             <Send className="h-3.5 w-3.5" />
-            Export &amp; Follow-Up
+            Export
           </button>
         </div>
       </div>

@@ -119,15 +119,15 @@ export function BucketSection({
 
   return (
     <section
-      className={`overflow-hidden rounded-xl border bg-white shadow-sm ${
+      className={`overflow-hidden rounded-lg border bg-white ${
         isConfirmed ? "border-emerald-200" : "border-amber-200"
       }`}
     >
       <div
         className={`flex items-center justify-between border-b px-4 py-3 ${
           isConfirmed
-            ? "border-emerald-200/70 bg-emerald-50/70"
-            : "border-amber-200/70 bg-amber-50/70"
+            ? "border-emerald-200/70 bg-emerald-50/50"
+            : "border-amber-200/70 bg-amber-50/50"
         }`}
       >
         <div className="flex items-center gap-2">
@@ -136,17 +136,17 @@ export function BucketSection({
           ) : (
             <AlertTriangle className="h-4 w-4 text-amber-600" />
           )}
-          <h3 className="text-sm font-semibold text-slate-900">
+          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
             {isConfirmed
               ? "Confirmed Requirements"
               : "Unclear & Conflicting Items"}
           </h3>
         </div>
         <span
-          className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold ${
+          className={`rounded-md px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
             isConfirmed
-              ? "bg-emerald-100 text-emerald-800"
-              : "bg-amber-100 text-amber-800"
+              ? "bg-emerald-100/80 text-emerald-800"
+              : "bg-amber-100/80 text-amber-800"
           }`}
         >
           {items.length}
@@ -174,13 +174,13 @@ export function BucketSection({
               <article
                 key={item.id}
                 id={`card-${cardId}`}
-                className={`rounded-xl border p-4 transition-all ${
+                className={`rounded-lg border p-3.5 transition-all ${
                   isFocused
-                    ? "animate-quote-pulse border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/40"
+                    ? "animate-quote-pulse border-blue-400 bg-blue-50/20 ring-2 ring-blue-500/30"
                     : isConfirmed
                       ? isActiveHighlight
                         ? "border-emerald-300 bg-emerald-50/40 ring-1 ring-emerald-300"
-                        : "border-slate-200 bg-white hover:border-emerald-200"
+                        : "border-[#E2E8F0] bg-white hover:border-emerald-200"
                       : isActiveHighlight
                         ? "border-amber-400 bg-amber-50/50 ring-1 ring-amber-300"
                         : "border-amber-200 bg-amber-50/20 hover:border-amber-300"
@@ -188,11 +188,11 @@ export function BucketSection({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                    <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-slate-700">
                       {getSlotLabel(item.slot)}
                     </span>
                     {itemOrigin === "reply" && (
-                      <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                      <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
                         From Reply
                       </span>
                     )}
@@ -214,12 +214,12 @@ export function BucketSection({
                         onHighlight(item.quoteSpan!, variant, itemOrigin)
                       }
                       title="Click to inspect exact character span in source"
-                      className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                      className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums transition-colors ${
                         isActiveHighlight
                           ? isConfirmed
                             ? "border-emerald-400 bg-emerald-100 text-emerald-900"
                             : "border-amber-400 bg-amber-100 text-amber-900"
-                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                          : "border-[#E2E8F0] bg-[#F8FAFC] text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
                       }`}
                     >
                       chars {item.quoteSpan.start}–{item.quoteSpan.end}
@@ -295,7 +295,7 @@ export function BucketSection({
                   </div>
                 ) : (
                   <>
-                    <p className="mt-2.5 text-sm font-medium leading-snug text-slate-900">
+                    <p className="mt-2.5 text-sm font-medium leading-snug text-[#0F172A]">
                       {item.statement}
                     </p>
 
@@ -380,7 +380,7 @@ export function BucketSection({
                       <button
                         type="button"
                         onClick={() => applyCrispTemplate(item)}
-                        className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                        className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
                       >
                         <Wand2 className="h-3 w-3" />
                         Use Crisp Template
@@ -400,7 +400,7 @@ export function BucketSection({
                       <button
                         type="button"
                         onClick={() => onToggleStatus(item.id, "confirmed")}
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-500"
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
                       >
                         <CheckCircle2 className="h-3 w-3" />
                         Approve &amp; Confirm

@@ -6,186 +6,7 @@ import type {
 import { SAMPLE_PRESETS } from "./presets";
 
 const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
-  "whatsapp-dental-redesign": {
-    projectTitle: "Aura Dental Studio Website Redesign",
-    projectType: "Website",
-    candidates: [
-      {
-        id: "req-1",
-        slot: "goal",
-        statement:
-          "Increase confirmed clinic bookings online instead of handling inquiries via WhatsApp.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "goal is basically to get more confirmed clinic bookings online instead of endless WhatsApp back-and-forth.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-2",
-        slot: "targetUsers",
-        statement:
-          "Families and young professionals in South Mumbai seeking cosmetic or routine dental care.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "mainly targeting families and young professionals in South Mumbai looking for cosmetic or routine dental care.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-3",
-        slot: "deliverables",
-        statement:
-          "5-page website (Home, Treatments, Doctors, Gallery, Contact) with an online appointment booking form that emails the front desk.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "we definitely want a 5-page site (Home, Treatments, Doctors, Gallery, Contact) plus an online appointment booking form that emails our front desk.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-4",
-        slot: "deliverables",
-        statement: "Modern, clean website redesign.",
-        proposedStatus: "confirmed",
-        exactQuote: "we really need a modern, clean website redesign ASAP",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-5",
-        slot: "timeline",
-        statement: "Complete website redesign ASAP before the new clinic wing opens.",
-        proposedStatus: "unclear",
-        exactQuote:
-          "we really need a modern, clean website redesign ASAP before our new clinic wing opens.",
-        clarifyingQuestion:
-          "What exact calendar date does the new clinic wing open, and what is your firm target launch date?",
-      },
-    ],
-    deliverablesChecklist: [
-      {
-        id: "deliv-1",
-        item: "5-page site (Home, Treatments, Doctors, Gallery, Contact)",
-        exactQuote:
-          "5-page site (Home, Treatments, Doctors, Gallery, Contact)",
-      },
-      {
-        id: "deliv-2",
-        item: "Online appointment booking form emailing front desk",
-        exactQuote:
-          "online appointment booking form that emails our front desk",
-      },
-      {
-        id: "deliv-3",
-        item: "Modern, clean website redesign",
-        exactQuote: "modern, clean website redesign",
-      },
-    ],
-    detectedSlots: {
-      goal: "goal is basically to get more confirmed clinic bookings online instead of endless WhatsApp back-and-forth.",
-      deliverables:
-        "5-page site (Home, Treatments, Doctors, Gallery, Contact) plus an online appointment booking form that emails our front desk.",
-      targetUsers:
-        "mainly targeting families and young professionals in South Mumbai looking for cosmetic or routine dental care.",
-      timeline: "ASAP before our new clinic wing opens.",
-      budget: "",
-      constraints: "",
-      approvalOwner: "",
-    },
-  },
-  "partial-ecommerce-email": {
-    projectTitle: "Kaveri Botanicals D2C Storefront Build",
-    projectType: "Web App",
-    candidates: [
-      {
-        id: "req-1",
-        slot: "goal",
-        statement:
-          "Launch a direct-to-consumer storefront to shift 40% of wholesale skin-care orders to direct online sales.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "launching our direct-to-consumer storefront for Kaveri Botanicals so we can shift 40% of our wholesale skin-care orders to direct online sales.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-2",
-        slot: "deliverables",
-        statement:
-          "Shopify storefront configured for 45 SKUs across serums, cleansers, and gift kits.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "A Shopify storefront configured for 45 SKUs across serums, cleansers, and gift kits.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-3",
-        slot: "deliverables",
-        statement:
-          "Dual payment checkout integrating Razorpay for domestic UPI/cards and Stripe for international orders.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "Dual payment integration supporting Razorpay for domestic UPI/cards and Stripe for international orders.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-4",
-        slot: "deliverables",
-        statement:
-          "Core pages: Homepage, Collection Grid, Product Detail Pages with ingredient tabs, Cart Drawer, and Order Tracking page.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "Homepage, Collection Grid, Product Detail Pages with ingredient tabs, Cart Drawer, and Order Tracking page.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-5",
-        slot: "timeline",
-        statement: "Firm November 15 launch date ahead of the holiday gifting campaign.",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "Firm November 15 launch date ahead of the holiday gifting campaign.",
-        clarifyingQuestion: "",
-      },
-      {
-        id: "req-6",
-        slot: "budget",
-        statement:
-          "$6,500 fixed project budget (50% kickoff, 50% on launch).",
-        proposedStatus: "confirmed",
-        exactQuote:
-          "$6,500 fixed project budget (50% kickoff, 50% on launch).",
-        clarifyingQuestion: "",
-      },
-    ],
-    deliverablesChecklist: [
-      {
-        id: "deliv-1",
-        item: "Shopify storefront configured for 45 SKUs",
-        exactQuote: "Shopify storefront configured for 45 SKUs",
-      },
-      {
-        id: "deliv-2",
-        item: "Razorpay (domestic UPI/cards) & Stripe (international) checkout",
-        exactQuote:
-          "Dual payment integration supporting Razorpay for domestic UPI/cards and Stripe for international orders.",
-      },
-      {
-        id: "deliv-3",
-        item: "Homepage, Collection Grid, Product Detail Pages with ingredient tabs, Cart Drawer, Order Tracking page",
-        exactQuote:
-          "Homepage, Collection Grid, Product Detail Pages with ingredient tabs, Cart Drawer, and Order Tracking page.",
-      },
-    ],
-    detectedSlots: {
-      goal: "shift 40% of our wholesale skin-care orders to direct online sales.",
-      deliverables:
-        "A Shopify storefront configured for 45 SKUs across serums, cleansers, and gift kits.",
-      targetUsers: "",
-      timeline:
-        "Firm November 15 launch date ahead of the holiday gifting campaign.",
-      budget: "$6,500 fixed project budget (50% kickoff, 50% on launch).",
-      constraints: "",
-      approvalOwner: "",
-    },
-  },
-  "contradictory-mvp-notes": {
+  "b2b-saas-mvp": {
     projectTitle: "OpsPulse B2B SaaS MVP",
     projectType: "Web App",
     candidates: [
@@ -202,8 +23,7 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
       {
         id: "req-2",
         slot: "targetUsers",
-        statement:
-          "Engineering leads and CTOs at 15-80 person SaaS startups.",
+        statement: "Engineering leads and CTOs at 15-80 person SaaS startups.",
         proposedStatus: "confirmed",
         exactQuote:
           "Engineering leads and CTOs at 15-80 person SaaS startups.",
@@ -212,7 +32,8 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
       {
         id: "req-3",
         slot: "deliverables",
-        statement: "Issue triage board with keyboard shortcuts (similar to Linear).",
+        statement:
+          "Issue triage board with keyboard shortcuts (similar to Linear).",
         proposedStatus: "confirmed",
         exactQuote:
           "Issue triage board with keyboard shortcuts (similar to Linear)",
@@ -231,7 +52,8 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
         slot: "deliverables",
         statement: "Analytics dashboard, notifications, role permissions, etc.",
         proposedStatus: "confirmed",
-        exactQuote: "Analytics dashboard, notifications, role permissions, etc.",
+        exactQuote:
+          "Analytics dashboard, notifications, role permissions, etc.",
         clarifyingQuestion: "",
       },
       {
@@ -247,7 +69,8 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
         slot: "constraints",
         statement: "Must run on PostgreSQL + React, and support Google SSO login.",
         proposedStatus: "confirmed",
-        exactQuote: "Must run on PostgreSQL + React, and support Google SSO login.",
+        exactQuote:
+          "Must run on PostgreSQL + React, and support Google SSO login.",
         clarifyingQuestion: "",
       },
       {
@@ -261,7 +84,8 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
       {
         id: "req-9",
         slot: "timeline",
-        statement: "No rush if engineering needs until next month to polish things.",
+        statement:
+          "No rush if engineering needs until next month to polish things.",
         proposedStatus: "confirmed",
         exactQuote:
           "actually no rush if engineering needs until next month to polish things.",
@@ -299,7 +123,8 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
       {
         id: "deliv-3",
         item: "Analytics dashboard, notifications, role permissions, etc.",
-        exactQuote: "Analytics dashboard, notifications, role permissions, etc.",
+        exactQuote:
+          "Analytics dashboard, notifications, role permissions, etc.",
       },
       {
         id: "deliv-4",
@@ -313,17 +138,194 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
       targetUsers: "Engineering leads and CTOs at 15-80 person SaaS startups.",
       timeline: "we need the MVP live by next Friday for investor demos",
       budget: "",
-      constraints: "Must run on PostgreSQL + React, and support Google SSO login.",
+      constraints:
+        "Must run on PostgreSQL + React, and support Google SSO login.",
       approvalOwner:
         "Meera usually handles technical sign-off while Vikram signs off on UX.",
     },
   },
+  "hinglish-mobile-app": {
+    projectTitle: "FitPulse Member Booking Mobile App",
+    projectType: "Mobile App",
+    candidates: [
+      {
+        id: "req-1",
+        slot: "goal",
+        statement:
+          "Enable members to self-book class slots and perform QR check-in without calling reception.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "main goal hai ki members khud class slot book kar sake aur QR check-in kare without calling reception.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-2",
+        slot: "deliverables",
+        statement:
+          "iOS & Android React Native app with OTP login, class schedule calendar, and Razorpay pass renewal.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "iOS & Android React Native app with OTP login, class schedule calendar, Razorpay pass renewal",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-3",
+        slot: "deliverables",
+        statement: "Fast & user-friendly mobile app with Responsive layout.",
+        proposedStatus: "confirmed",
+        exactQuote: "fast & user-friendly mobile app chahiye",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-4",
+        slot: "budget",
+        statement: "Approved budget is ₹45,000 fixed.",
+        proposedStatus: "confirmed",
+        exactQuote: "approved budget ₹45,000 fixed",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-5",
+        slot: "timeline",
+        statement: "Launch ideally before Diwali ASAP.",
+        proposedStatus: "unclear",
+        exactQuote: "launch ideally Diwali se pehle ASAP chahiye.",
+        clarifyingQuestion:
+          "What exact calendar date before Diwali is your hard launch deadline?",
+      },
+    ],
+    deliverablesChecklist: [
+      {
+        id: "deliv-1",
+        item: "iOS & Android React Native app with OTP login & class calendar",
+        exactQuote:
+          "iOS & Android React Native app with OTP login, class schedule calendar",
+      },
+      {
+        id: "deliv-2",
+        item: "Razorpay pass renewal",
+        exactQuote: "Razorpay pass renewal",
+      },
+      {
+        id: "deliv-3",
+        item: "Responsive layout",
+        exactQuote: "Responsive layout.",
+      },
+    ],
+    detectedSlots: {
+      goal: "main goal hai ki members khud class slot book kar sake aur QR check-in kare without calling reception.",
+      deliverables:
+        "iOS & Android React Native app with OTP login, class schedule calendar, Razorpay pass renewal",
+      targetUsers: "",
+      timeline: "launch ideally Diwali se pehle ASAP chahiye.",
+      budget: "approved budget ₹45,000 fixed",
+      constraints: "",
+      approvalOwner: "",
+    },
+  },
+  "multi-stakeholder-thread": {
+    projectTitle: "Kaveri Botanicals D2C Storefront Build",
+    projectType: "Web App",
+    candidates: [
+      {
+        id: "req-1",
+        slot: "goal",
+        statement:
+          "Launch direct-to-consumer storefront to shift 40% of wholesale skin-care orders to direct online sales.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Launch our direct-to-consumer storefront to shift 40% of wholesale skin-care orders to direct online sales.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-2",
+        slot: "deliverables",
+        statement:
+          "Shopify storefront configured for 45 SKUs across serums, cleansers, and gift kits, plus Razorpay + Stripe checkout and Order Tracking page.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "A Shopify storefront configured for 45 SKUs across serums, cleansers, and gift kits, plus Razorpay + Stripe checkout and Order Tracking page.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-3",
+        slot: "targetUsers",
+        statement: "Urban skincare buyers aged 24-45 in Tier-1 cities.",
+        proposedStatus: "confirmed",
+        exactQuote: "Urban skincare buyers aged 24-45 in Tier-1 cities.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-4",
+        slot: "timeline",
+        statement:
+          "Firm November 15 launch date ahead of the holiday gifting campaign.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Firm November 15 launch date ahead of the holiday gifting campaign.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-5",
+        slot: "budget",
+        statement: "Rohan approved ₹1,20,000 fixed project budget.",
+        proposedStatus: "confirmed",
+        exactQuote: "Rohan approved ₹1,20,000 fixed project budget",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-6",
+        slot: "budget",
+        statement: "Sneha noted ₹1,50,000 if custom ingredient quiz is included.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Sneha noted ₹1,50,000 if custom ingredient quiz is included.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-7",
+        slot: "approvalOwner",
+        statement: "Rohan reviews commercial scope.",
+        proposedStatus: "confirmed",
+        exactQuote: "Rohan reviews commercial scope",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "req-8",
+        slot: "approvalOwner",
+        statement: "Sneha reviews visual brand sign-off.",
+        proposedStatus: "confirmed",
+        exactQuote: "Sneha reviews visual brand sign-off.",
+        clarifyingQuestion: "",
+      },
+    ],
+    deliverablesChecklist: [
+      {
+        id: "deliv-1",
+        item: "Shopify storefront configured for 45 SKUs",
+        exactQuote: "Shopify storefront configured for 45 SKUs",
+      },
+      {
+        id: "deliv-2",
+        item: "Razorpay + Stripe checkout and Order Tracking page",
+        exactQuote: "Razorpay + Stripe checkout and Order Tracking page.",
+      },
+    ],
+    detectedSlots: {
+      goal: "Launch our direct-to-consumer storefront to shift 40% of wholesale skin-care orders to direct online sales.",
+      deliverables:
+        "A Shopify storefront configured for 45 SKUs across serums, cleansers, and gift kits, plus Razorpay + Stripe checkout and Order Tracking page.",
+      targetUsers: "Urban skincare buyers aged 24-45 in Tier-1 cities.",
+      timeline:
+        "Firm November 15 launch date ahead of the holiday gifting campaign.",
+      budget: "Rohan approved ₹1,20,000 fixed project budget",
+      constraints: "",
+      approvalOwner:
+        "Rohan reviews commercial scope and Sneha reviews visual brand sign-off.",
+    },
+  },
 };
 
-/**
- * Returns a cached `RawExtractionResponse` when `rawText` matches one of the
- * built-in `SAMPLE_PRESETS`, avoiding unnecessary Gemini API quota usage.
- */
 export function getCachedSampleExtraction(
   rawText: string
 ): RawExtractionResponse | null {
@@ -347,159 +349,8 @@ export interface SampleReplyPreset {
 
 export const SAMPLE_CLIENT_REPLIES: readonly SampleReplyPreset[] = [
   {
-    id: "reply-whatsapp-dental",
-    label: "Dental Studio Follow-Up (Website)",
-    projectType: "Website",
-    description:
-      "Confirms ₹45,000 budget, Dec 18 launch, Dr. Priya Nair sign-off, switches to 6-page WordPress CMS, and leaves domain login pending.",
-    replyText: `Hi! Following up on your questions for Aura Dental Studio:
-- Approved budget is ₹45,000 fixed (50% advance, 50% on launch).
-- Our new wing opens December 22, so we need a firm December 18 launch date.
-- Please build a 6-page WordPress CMS site (adding a Pricing page) with clean AA contrast matching our teal #0F766E brand palette.
-- Final sign-off owner will be Dr. Priya Nair.
-- I'm still checking with our IT vendor for the GoDaddy domain login and will send that tomorrow.`,
-    rawExtraction: {
-      projectTitle: "Aura Dental Studio Website Redesign",
-      projectType: "Website",
-      candidates: [
-        {
-          id: "rep-dental-1",
-          slot: "budget",
-          statement: "Approved budget is ₹45,000 fixed (50% advance, 50% on launch).",
-          proposedStatus: "confirmed",
-          exactQuote: "Approved budget is ₹45,000 fixed (50% advance, 50% on launch).",
-          clarifyingQuestion: "",
-        },
-        {
-          id: "rep-dental-2",
-          slot: "timeline",
-          statement: "Firm December 18 launch date ahead of December 22 wing opening.",
-          proposedStatus: "confirmed",
-          exactQuote: "firm December 18 launch date.",
-          clarifyingQuestion: "",
-        },
-        {
-          id: "rep-dental-3",
-          slot: "deliverables",
-          statement: "6-page WordPress CMS site adding a Pricing page.",
-          proposedStatus: "confirmed",
-          exactQuote: "6-page WordPress CMS site (adding a Pricing page)",
-          clarifyingQuestion: "",
-        },
-        {
-          id: "rep-dental-4",
-          slot: "constraints",
-          statement: "AA contrast matching teal #0F766E brand palette on WordPress CMS.",
-          proposedStatus: "confirmed",
-          exactQuote: "AA contrast matching our teal #0F766E brand palette.",
-          clarifyingQuestion: "",
-        },
-        {
-          id: "rep-dental-5",
-          slot: "approvalOwner",
-          statement: "Dr. Priya Nair is the final sign-off owner.",
-          proposedStatus: "confirmed",
-          exactQuote: "Final sign-off owner will be Dr. Priya Nair.",
-          clarifyingQuestion: "",
-        },
-      ],
-      deliverablesChecklist: [
-        {
-          id: "rep-deliv-dental-1",
-          item: "6-page WordPress CMS site (including Pricing page)",
-          exactQuote: "6-page WordPress CMS site (adding a Pricing page)",
-        },
-      ],
-      detectedSlots: {
-        goal: "",
-        deliverables: "6-page WordPress CMS site (adding a Pricing page)",
-        targetUsers: "",
-        timeline: "firm December 18 launch date.",
-        budget: "Approved budget is ₹45,000 fixed (50% advance, 50% on launch).",
-        constraints: "AA contrast matching our teal #0F766E brand palette.",
-        approvalOwner: "Final sign-off owner will be Dr. Priya Nair.",
-      },
-    },
-  },
-  {
-    id: "reply-ecommerce-kaveri",
-    label: "Kaveri E-Commerce Follow-Up (Web App)",
-    projectType: "Web App",
-    description:
-      "Resolves target audience, constraints, and Rohan Mehta sign-off, while updating budget from $6,500 to $7,200.",
-    replyText: `Hi team, answers below for Kaveri Botanicals:
-- Target audience: Urban skincare shoppers aged 24-45 across Tier-1 Indian cities and NRIs in Singapore/UK.
-- Updated budget: We increased the approved budget to $7,200 fixed to include Klaviyo abandoned-cart emails.
-- Technical constraints: Must use Shopify Dawn theme with < 2.5s LCP on mobile and preserve our existing Instagram handles/SKUs.
-- Final approval owner: Rohan Mehta (Founder) signs off on all releases.
-- Still checking internally on whether GST invoicing integration is needed in Phase 1.`,
-    rawExtraction: {
-      projectTitle: "Kaveri Botanicals D2C Storefront Build",
-      projectType: "Web App",
-      candidates: [
-        {
-          id: "rep-ecom-1",
-          slot: "targetUsers",
-          statement:
-            "Urban skincare shoppers aged 24-45 across Tier-1 Indian cities and NRIs in Singapore/UK.",
-          proposedStatus: "confirmed",
-          exactQuote:
-            "Urban skincare shoppers aged 24-45 across Tier-1 Indian cities and NRIs in Singapore/UK.",
-          clarifyingQuestion: "",
-        },
-        {
-          id: "rep-ecom-2",
-          slot: "budget",
-          statement:
-            "Approved budget updated to $7,200 fixed including Klaviyo abandoned-cart emails.",
-          proposedStatus: "confirmed",
-          exactQuote:
-            "increased the approved budget to $7,200 fixed to include Klaviyo abandoned-cart emails.",
-          clarifyingQuestion: "",
-        },
-        {
-          id: "rep-ecom-3",
-          slot: "constraints",
-          statement:
-            "Shopify Dawn theme with < 2.5s LCP on mobile preserving existing Instagram handles/SKUs.",
-          proposedStatus: "confirmed",
-          exactQuote:
-            "Must use Shopify Dawn theme with < 2.5s LCP on mobile and preserve our existing Instagram handles/SKUs.",
-          clarifyingQuestion: "",
-        },
-        {
-          id: "rep-ecom-4",
-          slot: "approvalOwner",
-          statement: "Rohan Mehta (Founder) holds sole final sign-off.",
-          proposedStatus: "confirmed",
-          exactQuote: "Rohan Mehta (Founder) signs off on all releases.",
-          clarifyingQuestion: "",
-        },
-      ],
-      deliverablesChecklist: [
-        {
-          id: "rep-deliv-ecom-1",
-          item: "Klaviyo abandoned-cart email integration",
-          exactQuote: "Klaviyo abandoned-cart emails.",
-        },
-      ],
-      detectedSlots: {
-        goal: "",
-        deliverables: "",
-        targetUsers:
-          "Urban skincare shoppers aged 24-45 across Tier-1 Indian cities and NRIs in Singapore/UK.",
-        timeline: "",
-        budget:
-          "increased the approved budget to $7,200 fixed to include Klaviyo abandoned-cart emails.",
-        constraints:
-          "Must use Shopify Dawn theme with < 2.5s LCP on mobile and preserve our existing Instagram handles/SKUs.",
-        approvalOwner: "Rohan Mehta (Founder) signs off on all releases.",
-      },
-    },
-  },
-  {
     id: "reply-opspulse-mvp",
-    label: "OpsPulse SaaS Follow-Up (Web App)",
+    label: "OpsPulse B2B SaaS Reply (Web App)",
     projectType: "Web App",
     description:
       "Resolves timeline conflict to Dec 12, locks ₹3,50,000 budget and Meera's sole sign-off, and narrows deliverables.",
@@ -572,84 +423,234 @@ export const SAMPLE_CLIENT_REPLIES: readonly SampleReplyPreset[] = [
     },
   },
   {
-    id: "reply-mobile-app",
-    label: "Mobile App Client Follow-Up",
+    id: "reply-hinglish-mobile",
+    label: "FitPulse Hinglish Mobile Reply (Mobile App)",
     projectType: "Mobile App",
     description:
-      "Confirms iOS + Android React Native build, TestFlight/Play Console access, ₹4,80,000 budget, Jan 20 launch, and push notifications.",
-    replyText: `Hi! Confirming the open mobile app points:
-- Target OS: Build cross-platform in React Native for iOS 16+ and Android 12+.
-- Store accounts: Both Apple Developer and Google Play Console accounts are active and ready for invite.
-- Budget & Timeline: Approved budget is ₹4,80,000 fixed with a firm January 20 store submission deadline.
-- Features: Include FCM push notifications for booking reminders; offline mode is deferred to v2.
-- Final sign-off owner: Ananya Verma (Product Head).`,
+      "Confirms Oct 28 hard launch, active App Store & Play Console accounts, updates budget to ₹55,000 for push notifications, and locks Aarav sign-off.",
+    replyText: `Hey! FitPulse ke open points confirm kar raha hoon:
+- Hard launch deadline: October 28 confirm rakhte hain (TestFlight build by Oct 20).
+- Budget update: FCM push notifications add karne ke liye budget ₹55,000 fixed approve kar diya hai.
+- Constraints & Stores: iOS 16+ & Android 12+ with 360px mobile support; Apple Developer aur Google Play Console accounts active hain.
+- Final sign-off owner: Aarav Kulkarni (Founder) will approve all releases.`,
     rawExtraction: {
-      projectTitle: "Mobile App Scope",
+      projectTitle: "FitPulse Member Booking Mobile App",
       projectType: "Mobile App",
       candidates: [
         {
           id: "rep-mob-1",
-          slot: "constraints",
+          slot: "timeline",
           statement:
-            "React Native for iOS 16+ and Android 12+ with active Apple Developer and Google Play Console accounts.",
+            "Hard launch deadline confirmed for October 28 (TestFlight build by Oct 20).",
           proposedStatus: "confirmed",
-          exactQuote: "React Native for iOS 16+ and Android 12+.",
+          exactQuote:
+            "Hard launch deadline: October 28 confirm rakhte hain (TestFlight build by Oct 20).",
           clarifyingQuestion: "",
         },
         {
           id: "rep-mob-2",
           slot: "budget",
-          statement: "Approved budget is ₹4,80,000 fixed.",
+          statement:
+            "Budget updated to ₹55,000 fixed including FCM push notifications.",
           proposedStatus: "confirmed",
-          exactQuote: "Approved budget is ₹4,80,000 fixed",
+          exactQuote:
+            "budget ₹55,000 fixed approve kar diya hai.",
           clarifyingQuestion: "",
         },
         {
           id: "rep-mob-3",
-          slot: "timeline",
-          statement: "Firm January 20 store submission deadline.",
+          slot: "constraints",
+          statement:
+            "iOS 16+ & Android 12+ with 360px mobile support and active Apple Developer / Google Play Console accounts.",
           proposedStatus: "confirmed",
-          exactQuote: "firm January 20 store submission deadline.",
+          exactQuote:
+            "iOS 16+ & Android 12+ with 360px mobile support; Apple Developer aur Google Play Console accounts active hain.",
           clarifyingQuestion: "",
         },
         {
           id: "rep-mob-4",
           slot: "deliverables",
-          statement: "FCM push notifications for booking reminders (offline deferred).",
+          statement: "FCM push notifications added to the mobile app.",
           proposedStatus: "confirmed",
-          exactQuote: "FCM push notifications for booking reminders;",
+          exactQuote: "FCM push notifications add karne ke liye",
           clarifyingQuestion: "",
         },
         {
           id: "rep-mob-5",
           slot: "approvalOwner",
-          statement: "Ananya Verma (Product Head) is the final sign-off owner.",
+          statement: "Aarav Kulkarni (Founder) holds final sign-off.",
           proposedStatus: "confirmed",
-          exactQuote: "Final sign-off owner: Ananya Verma (Product Head).",
+          exactQuote:
+            "Aarav Kulkarni (Founder) will approve all releases.",
           clarifyingQuestion: "",
         },
       ],
       deliverablesChecklist: [
         {
           id: "rep-deliv-mob-1",
-          item: "FCM push notifications for booking reminders",
-          exactQuote: "FCM push notifications for booking reminders;",
+          item: "FCM push notifications",
+          exactQuote: "FCM push notifications",
         },
       ],
       detectedSlots: {
         goal: "",
-        deliverables: "FCM push notifications for booking reminders;",
+        deliverables: "FCM push notifications",
         targetUsers: "",
-        timeline: "firm January 20 store submission deadline.",
-        budget: "Approved budget is ₹4,80,000 fixed",
-        constraints: "React Native for iOS 16+ and Android 12+.",
-        approvalOwner: "Final sign-off owner: Ananya Verma (Product Head).",
+        timeline:
+          "Hard launch deadline: October 28 confirm rakhte hain (TestFlight build by Oct 20).",
+        budget: "budget ₹55,000 fixed approve kar diya hai.",
+        constraints:
+          "iOS 16+ & Android 12+ with 360px mobile support; Apple Developer aur Google Play Console accounts active hain.",
+        approvalOwner: "Aarav Kulkarni (Founder) will approve all releases.",
+      },
+    },
+  },
+  {
+    id: "reply-multi-stakeholder",
+    label: "Kaveri Multi-Stakeholder Reply (Web App)",
+    projectType: "Web App",
+    description:
+      "Resolves ₹1,20,000 vs ₹1,50,000 budget conflict to ₹1,40,000, sets Rohan Mehta as single final sign-off, and locks Shopify Dawn constraints.",
+    replyText: `Aligned internally with Rohan and Sneha on Kaveri Botanicals:
+- Budget resolved: Approved ₹1,40,000 fixed budget including the custom ingredient quiz.
+- Technical constraints: Build on Shopify Dawn theme with < 2.5s mobile LCP and Klaviyo email webhook sync.
+- Approval owner resolved: Rohan Mehta holds single final sign-off authority for all launches.
+- Still checking internally on whether GST invoicing integration is needed in Phase 1.`,
+    rawExtraction: {
+      projectTitle: "Kaveri Botanicals D2C Storefront Build",
+      projectType: "Web App",
+      candidates: [
+        {
+          id: "rep-ms-1",
+          slot: "budget",
+          statement:
+            "Approved ₹1,40,000 fixed budget including the custom ingredient quiz.",
+          proposedStatus: "confirmed",
+          exactQuote:
+            "Approved ₹1,40,000 fixed budget including the custom ingredient quiz.",
+          clarifyingQuestion: "",
+        },
+        {
+          id: "rep-ms-2",
+          slot: "constraints",
+          statement:
+            "Shopify Dawn theme with < 2.5s mobile LCP and Klaviyo email webhook sync.",
+          proposedStatus: "confirmed",
+          exactQuote:
+            "Build on Shopify Dawn theme with < 2.5s mobile LCP and Klaviyo email webhook sync.",
+          clarifyingQuestion: "",
+        },
+        {
+          id: "rep-ms-3",
+          slot: "approvalOwner",
+          statement:
+            "Rohan Mehta holds single final sign-off authority for all launches.",
+          proposedStatus: "confirmed",
+          exactQuote:
+            "Rohan Mehta holds single final sign-off authority for all launches.",
+          clarifyingQuestion: "",
+        },
+      ],
+      deliverablesChecklist: [
+        {
+          id: "rep-deliv-ms-1",
+          item: "Custom ingredient quiz & Klaviyo email webhook sync",
+          exactQuote: "custom ingredient quiz.",
+        },
+      ],
+      detectedSlots: {
+        goal: "",
+        deliverables: "",
+        targetUsers: "",
+        timeline: "",
+        budget:
+          "Approved ₹1,40,000 fixed budget including the custom ingredient quiz.",
+        constraints:
+          "Build on Shopify Dawn theme with < 2.5s mobile LCP and Klaviyo email webhook sync.",
+        approvalOwner:
+          "Rohan Mehta holds single final sign-off authority for all launches.",
+      },
+    },
+  },
+  {
+    id: "reply-website-general",
+    label: "Website Follow-Up Reply",
+    projectType: "Website",
+    description:
+      "Confirms ₹45,000 budget, Dec 18 launch, Dr. Priya Nair sign-off, and WordPress CMS.",
+    replyText: `Hi! Following up on your questions:
+- Approved budget is ₹45,000 fixed (50% advance, 50% on launch).
+- Firm December 18 launch date ahead of opening.
+- Please build a 6-page WordPress CMS site with AA contrast matching our #0F766E palette.
+- Final sign-off owner will be Dr. Priya Nair.`,
+    rawExtraction: {
+      projectTitle: "Website Scope",
+      projectType: "Website",
+      candidates: [
+        {
+          id: "rep-web-1",
+          slot: "budget",
+          statement: "Approved budget is ₹45,000 fixed (50% advance, 50% on launch).",
+          proposedStatus: "confirmed",
+          exactQuote:
+            "Approved budget is ₹45,000 fixed (50% advance, 50% on launch).",
+          clarifyingQuestion: "",
+        },
+        {
+          id: "rep-web-2",
+          slot: "timeline",
+          statement: "Firm December 18 launch date.",
+          proposedStatus: "confirmed",
+          exactQuote: "Firm December 18 launch date",
+          clarifyingQuestion: "",
+        },
+        {
+          id: "rep-web-3",
+          slot: "deliverables",
+          statement: "6-page WordPress CMS site.",
+          proposedStatus: "confirmed",
+          exactQuote: "6-page WordPress CMS site",
+          clarifyingQuestion: "",
+        },
+        {
+          id: "rep-web-4",
+          slot: "constraints",
+          statement: "AA contrast matching #0F766E palette on WordPress CMS.",
+          proposedStatus: "confirmed",
+          exactQuote: "AA contrast matching our #0F766E palette.",
+          clarifyingQuestion: "",
+        },
+        {
+          id: "rep-web-5",
+          slot: "approvalOwner",
+          statement: "Dr. Priya Nair is the final sign-off owner.",
+          proposedStatus: "confirmed",
+          exactQuote: "Final sign-off owner will be Dr. Priya Nair.",
+          clarifyingQuestion: "",
+        },
+      ],
+      deliverablesChecklist: [
+        {
+          id: "rep-deliv-web-1",
+          item: "6-page WordPress CMS site",
+          exactQuote: "6-page WordPress CMS site",
+        },
+      ],
+      detectedSlots: {
+        goal: "",
+        deliverables: "6-page WordPress CMS site",
+        targetUsers: "",
+        timeline: "Firm December 18 launch date",
+        budget:
+          "Approved budget is ₹45,000 fixed (50% advance, 50% on launch).",
+        constraints: "AA contrast matching our #0F766E palette.",
+        approvalOwner: "Final sign-off owner will be Dr. Priya Nair.",
       },
     },
   },
   {
     id: "reply-automation-tool",
-    label: "Automation Tool Follow-Up",
+    label: "Automation Tool Reply",
     projectType: "Automation Tool",
     description:
       "Confirms webhook trigger, HubSpot/Slack APIs, 500 runs/day volume, ₹85,000 budget, and Dec 10 launch.",
@@ -675,7 +676,8 @@ export const SAMPLE_CLIENT_REPLIES: readonly SampleReplyPreset[] = [
         {
           id: "rep-auto-2",
           slot: "constraints",
-          statement: "Retry failed calls 3x and post failures to #ops-alerts on Slack.",
+          statement:
+            "Retry failed calls 3x and post failures to #ops-alerts on Slack.",
           proposedStatus: "confirmed",
           exactQuote:
             "Retry failed calls 3x and post failures to #ops-alerts on Slack.",
@@ -729,23 +731,19 @@ export const SAMPLE_CLIENT_REPLIES: readonly SampleReplyPreset[] = [
   },
 ];
 
-/**
- * Selects the best-matching sample client reply for the active v1 brief based
- * on title/source match first, then `projectType` fallback.
- */
 export function getRecommendedSampleReply(
   brief: VerifiedBrief | null
 ): SampleReplyPreset {
   if (!brief) return SAMPLE_CLIENT_REPLIES[0];
 
   const title = brief.projectTitle.toLowerCase();
-  if (title.includes("dental") || brief.rawText.includes("Aura Dental Studio")) {
+  if (title.includes("opspulse") || brief.rawText.includes("OpsPulse")) {
     return SAMPLE_CLIENT_REPLIES[0];
   }
-  if (title.includes("kaveri") || brief.rawText.includes("Kaveri Botanicals")) {
+  if (title.includes("fitpulse") || brief.rawText.includes("FitPulse")) {
     return SAMPLE_CLIENT_REPLIES[1];
   }
-  if (title.includes("opspulse") || brief.rawText.includes("OpsPulse")) {
+  if (title.includes("kaveri") || brief.rawText.includes("Kaveri Botanicals")) {
     return SAMPLE_CLIENT_REPLIES[2];
   }
 

@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
-  Check,
-  ChevronDown,
   ClipboardPaste,
   Eraser,
   FileText,
@@ -157,39 +155,14 @@ export function InputPane({
 }: InputPaneProps) {
   const activeMarkRef = useRef<HTMLElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const sampleMenuRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const focusTextareaOnEditRef = useRef(false);
 
   const [noticeDismissed, setNoticeDismissed] = useState(false);
-  const [isSampleMenuOpen, setIsSampleMenuOpen] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!isSampleMenuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        sampleMenuRef.current &&
-        !sampleMenuRef.current.contains(e.target as Node)
-      ) {
-        setIsSampleMenuOpen(false);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsSampleMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    window.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [isSampleMenuOpen]);
 
   useEffect(() => {
     if (viewMode === "grounding" && activeSpan && activeMarkRef.current) {
@@ -323,36 +296,41 @@ export function InputPane({
   return (
     <section
       data-tour="left-pane"
-      className="flex flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-sm lg:sticky lg:top-[80px] lg:max-h-[calc(100vh-6rem)]"
+      className="flex flex-col rounded-lg border border-[#E2E8F0] bg-white lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-5.5rem)]"
     >
-      {/* Top Mode Switcher Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+      {/* Pane Header & Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-2.5">
         <div className="flex items-center gap-2">
           <FileText className="h-4 w-4 text-slate-500" />
           <h2 className="text-sm font-semibold text-slate-900">
             Client Brief Input
           </h2>
+          {uploadedFileName && (
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+              {uploadedFileName}
+            </span>
+          )}
         </div>
 
         <div
           role="tablist"
           aria-label="Editor and source grounding mode"
           data-tour="grounding-toggle"
-          className="inline-flex rounded-lg border border-slate-200 bg-slate-100/90 p-0.5"
+          className="inline-flex rounded-md border border-[#E2E8F0] bg-slate-50 p-0.5"
         >
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === "edit"}
             onClick={() => onChangeViewMode("edit")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
               viewMode === "edit"
-                ? "bg-white text-slate-900 shadow-sm"
+                ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
             <PencilLine className="h-3.5 w-3.5" />
-            Edit Brief Text
+            Edit
           </button>
 
           <button
@@ -361,114 +339,136 @@ export function InputPane({
             aria-selected={viewMode === "grounding" && verifiedBrief !== null}
             disabled={!verifiedBrief}
             onClick={() => onChangeViewMode("grounding")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               viewMode === "grounding" && verifiedBrief
-                ? "bg-white text-slate-900 shadow-sm"
+                ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
             <Highlighter className="h-3.5 w-3.5 text-emerald-600" />
             <span>Source Grounding</span>
             {verifiedBrief && (
-              <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
-                {verifiedQuotesCount} verified quotes
+              <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-emerald-700">
+                {verifiedQuotesCount}
               </span>
             )}
           </button>
         </div>
       </div>
 
-      {/* Document Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/70 px-4 py-2">
-        <span className="text-[11px] font-medium text-slate-500">
-          {uploadedFileName
-            ? `Loaded: ${uploadedFileName}`
-            : isEmpty
-              ? "Paste text, drop .txt/.eml/.pdf, or pick a starter card"
-              : "Client source text ready for extraction"}
-        </span>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            disabled={isAnalyzing || isParsingFile}
-            onClick={onPasteFromClipboard}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-          >
-            <ClipboardPaste className="h-3 w-3 text-indigo-600" />
-            Paste
-          </button>
-          <button
-            type="button"
-            disabled={isAnalyzing || rawText.length === 0}
-            onClick={() => {
-              setUploadedFileName(null);
-              setFileError(null);
-              onClearInput();
-            }}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
-          >
-            <Eraser className="h-3 w-3" />
-            Clear
-          </button>
-
-          {!isEmpty && (
-            <div ref={sampleMenuRef} className="relative">
-              <button
-                type="button"
-                disabled={isAnalyzing}
-                aria-expanded={isSampleMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setIsSampleMenuOpen((open) => !open)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 disabled:opacity-40"
-              >
-                <Sparkles className="h-3 w-3 text-indigo-600" />
-                Load Sample
-                <ChevronDown className="h-3 w-3 text-slate-400" />
-              </button>
-
-              {isSampleMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 z-20 mt-1.5 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
+      {/* Quick-Start Scenario Pills + File Dropzone + Paste/Clear */}
+      <div className="space-y-2 border-b border-[#E2E8F0] bg-slate-50/60 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+              <Sparkles className="h-3 w-3 text-blue-600" />
+              Scenarios:
+            </span>
+            {SAMPLE_PRESETS.map((preset) => {
+              const isActive = rawText === preset.rawText;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={isAnalyzing || isParsingFile}
+                  onClick={() => {
+                    setUploadedFileName(null);
+                    setFileError(null);
+                    onSelectPreset(preset);
+                  }}
+                  title={preset.description}
+                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                    isActive
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-[#E2E8F0] bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
                 >
-                  {SAMPLE_PRESETS.map((preset) => {
-                    const isActive = rawText === preset.rawText;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setUploadedFileName(null);
-                          setFileError(null);
-                          onSelectPreset(preset);
-                          setIsSampleMenuOpen(false);
-                        }}
-                        className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                          isActive
-                            ? "bg-indigo-50/80 text-indigo-950"
-                            : "text-slate-700 hover:bg-slate-50"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold">
-                            {preset.label}
-                          </div>
-                          <div className="text-[10px] text-slate-500">
-                            {preset.sourceType}
-                          </div>
-                        </div>
-                        {isActive && (
-                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={isAnalyzing || isParsingFile}
+              onClick={onPasteFromClipboard}
+              className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              <ClipboardPaste className="h-3 w-3 text-blue-600" />
+              Paste
+            </button>
+            <button
+              type="button"
+              disabled={isAnalyzing || rawText.length === 0}
+              onClick={() => {
+                setUploadedFileName(null);
+                setFileError(null);
+                onClearInput();
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+            >
+              <Eraser className="h-3 w-3" />
+              Clear
+            </button>
+          </div>
+        </div>
+
+        {/* Drag-and-Drop .txt / .eml / .pdf Bar */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDraggingOver(true);
+          }}
+          onDragLeave={() => setIsDraggingOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDraggingOver(false);
+            const file = e.dataTransfer.files?.[0];
+            if (file) void handleFileUpload(file);
+          }}
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-3 py-1.5 text-xs transition-colors ${
+            isDraggingOver
+              ? "border-blue-500 bg-blue-50/70"
+              : "border-slate-300 bg-white hover:border-slate-400"
+          }`}
+        >
+          <div className="flex items-center gap-2 text-[11px] text-slate-600">
+            {isParsingFile ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+            ) : (
+              <FileUp className="h-3.5 w-3.5 text-slate-500" />
+            )}
+            <span>
+              {isParsingFile
+                ? "Extracting text from file..."
+                : "Drop .txt, .eml, or .pdf thread here"}
+            </span>
+          </div>
+
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,.eml,.pdf"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleFileUpload(file);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              disabled={isAnalyzing || isParsingFile}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+            >
+              <Upload className="h-3 w-3 text-blue-600" />
+              Browse
+            </button>
+          </div>
         </div>
       </div>
 
@@ -483,7 +483,7 @@ export function InputPane({
       {(error || fileError) && (
         <div
           role="alert"
-          className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+          className="mx-4 mt-3 flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
           <span>{fileError ?? error}</span>
@@ -493,7 +493,7 @@ export function InputPane({
       {preflightNotice && (
         <div
           role="status"
-          className="mx-4 mt-3 flex items-start justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+          className="mx-4 mt-3 flex items-start justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
         >
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -511,78 +511,20 @@ export function InputPane({
       )}
 
       {/* Document Surface */}
-      <div className="flex flex-1 flex-col gap-2.5 overflow-hidden p-4">
-        {/* Multi-Format File Dropzone (Edit Mode) */}
-        {viewMode === "edit" && (
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDraggingOver(true);
-            }}
-            onDragLeave={() => setIsDraggingOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDraggingOver(false);
-              const file = e.dataTransfer.files?.[0];
-              if (file) void handleFileUpload(file);
-            }}
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-xs transition-colors ${
-              isDraggingOver
-                ? "border-indigo-500 bg-indigo-50/70"
-                : "border-slate-300 bg-slate-50/60 hover:border-slate-400"
-            }`}
-          >
-            <div className="flex items-center gap-2 text-[11px] text-slate-600">
-              {isParsingFile ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-              ) : (
-                <FileUp className="h-3.5 w-3.5 text-indigo-600" />
-              )}
-              <span>
-                {isParsingFile
-                  ? "Extracting text from file..."
-                  : "Drop .txt, .eml, or .pdf brief here"}
-              </span>
-            </div>
-
-            <div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".txt,.eml,.pdf"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleFileUpload(file);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                disabled={isAnalyzing || isParsingFile}
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-              >
-                <Upload className="h-3 w-3 text-indigo-600" />
-                Upload File
-              </button>
-            </div>
-          </div>
-        )}
-
+      <div className="flex flex-1 flex-col overflow-hidden p-4">
         {viewMode === "grounding" && verifiedBrief ? (
-          <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-[#E2E8F0] bg-white">
             {/* Source Document Switcher when Client Reply exists */}
             {replyText !== null && (
-              <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+              <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] bg-slate-50 px-3 py-1.5">
                 <span className="text-[11px] font-medium text-slate-500">
                   Source Document:
                 </span>
-                <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+                <div className="inline-flex rounded border border-[#E2E8F0] bg-white p-0.5">
                   <button
                     type="button"
                     onClick={() => onChangeSourceOrigin("initial")}
-                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
                       activeSourceOrigin === "initial"
                         ? "bg-slate-900 text-white"
                         : "text-slate-600 hover:text-slate-900"
@@ -593,9 +535,9 @@ export function InputPane({
                   <button
                     type="button"
                     onClick={() => onChangeSourceOrigin("reply")}
-                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
                       activeSourceOrigin === "reply"
-                        ? "bg-indigo-600 text-white"
+                        ? "bg-blue-600 text-white"
                         : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
@@ -605,30 +547,28 @@ export function InputPane({
               </div>
             )}
 
-            {/* Dismissible subtle Source Grounding notice */}
+            {/* Dismissible Source Grounding notice */}
             {!noticeDismissed && (
-              <div className="flex items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-indigo-900">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
                 <div className="flex items-center gap-1.5">
-                  <Info className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                  <Info className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                   <span>
-                    Showing verified quotes highlighted in source.{" "}
-                    <strong className="font-semibold">Double-click text</strong>{" "}
-                    or switch to{" "}
+                    Double-click anywhere in the text or click{" "}
                     <button
                       type="button"
                       onClick={handleDoubleClickToEdit}
-                      className="font-semibold underline decoration-indigo-300 underline-offset-2 hover:text-indigo-700"
+                      className="font-semibold text-blue-600 hover:underline"
                     >
-                      Edit Brief Text
+                      Edit
                     </button>{" "}
-                    to make changes.
+                    to modify source text.
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setNoticeDismissed(true)}
                   aria-label="Dismiss notice"
-                  className="rounded p-0.5 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-800"
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -636,7 +576,7 @@ export function InputPane({
             )}
 
             {/* Span Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-1.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-3 py-1.5 text-xs">
               {hasValidSpan && activeSpan ? (
                 <div className="flex items-center gap-2">
                   <span
@@ -646,7 +586,7 @@ export function InputPane({
                         : "bg-amber-500"
                     }`}
                   />
-                  <span className="font-mono text-[11px] font-semibold text-slate-700">
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-700">
                     chars {activeSpan.start}–{activeSpan.end}
                   </span>
                 </div>
@@ -668,7 +608,7 @@ export function InputPane({
                 <button
                   type="button"
                   onClick={onClearHighlight}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
                 >
                   <X className="h-3 w-3" />
                   Clear highlight
@@ -676,10 +616,10 @@ export function InputPane({
               )}
             </div>
 
-            {/* Interactive Source Grounding Canvas (Double-click returns to Edit) */}
+            {/* Interactive Source Grounding Canvas (Google-Docs-style highlights) */}
             <div
               onDoubleClick={handleDoubleClickToEdit}
-              title="Double-click anywhere to return to Edit Brief Text"
+              title="Double-click anywhere to return to Edit mode"
               className="min-h-[300px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed text-slate-800 lg:min-h-0"
             >
               {segments.map((seg) => {
@@ -694,8 +634,8 @@ export function InputPane({
 
                   const activeClasses =
                     activeTone === "confirmed"
-                      ? "animate-quote-pulse rounded bg-emerald-200/95 px-0.5 text-emerald-950 ring-2 ring-emerald-500"
-                      : "animate-quote-pulse rounded bg-amber-200/95 px-0.5 text-amber-950 ring-2 ring-amber-500";
+                      ? "animate-quote-pulse rounded-xs bg-emerald-100/95 px-0.5 text-emerald-950 ring-1 ring-emerald-500"
+                      : "animate-quote-pulse rounded-xs bg-amber-100/95 px-0.5 text-amber-950 ring-1 ring-amber-500";
 
                   return (
                     <mark
@@ -729,8 +669,8 @@ export function InputPane({
                   const primary = seg.primary;
                   const inlineClasses =
                     primary.tone === "confirmed"
-                      ? "cursor-pointer rounded-sm border-b-2 border-emerald-400 bg-emerald-50/90 text-emerald-950 transition-colors hover:bg-emerald-100"
-                      : "cursor-pointer rounded-sm border-b-2 border-amber-400 bg-amber-50/90 text-amber-950 transition-colors hover:bg-amber-100";
+                      ? "cursor-pointer rounded-xs border-b border-emerald-400 bg-emerald-50/75 text-emerald-950 transition-colors hover:bg-emerald-100/90"
+                      : "cursor-pointer rounded-xs border-b border-amber-400 bg-amber-50/75 text-amber-950 transition-colors hover:bg-amber-100/90";
 
                   return (
                     <span
@@ -769,59 +709,25 @@ export function InputPane({
             </div>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15">
+          <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-[#E2E8F0] bg-white focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500">
             <textarea
               ref={textareaRef}
               value={rawText}
               onChange={(e) =>
                 onChangeRawText(normalizeLineEndings(e.target.value))
               }
-              placeholder="Paste raw client emails, WhatsApp/Slack messages, or discovery call notes here—or pick one of the starter briefs below..."
-              className="min-h-[220px] w-full flex-1 resize-y bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none lg:min-h-[260px] lg:resize-none"
+              placeholder="Paste raw client emails, WhatsApp/Slack messages, or discovery call notes here—or click one of the scenario pills above..."
+              className="min-h-[260px] w-full flex-1 resize-y bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none lg:min-h-[320px] lg:resize-none"
             />
-
-            {/* Empty-Canvas Starter Cards */}
-            {isEmpty && (
-              <div className="border-t border-slate-100 bg-slate-50/70 p-3">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Quick-Start Client Brief Examples
-                </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {SAMPLE_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={isAnalyzing}
-                      onClick={() => {
-                        setUploadedFileName(null);
-                        setFileError(null);
-                        onSelectPreset(preset);
-                      }}
-                      className="group flex flex-col items-start rounded-lg border border-slate-200 bg-white p-2.5 text-left transition-all hover:border-indigo-300 hover:bg-indigo-50/30 hover:shadow-xs"
-                    >
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 group-hover:bg-indigo-100 group-hover:text-indigo-700">
-                        {preset.sourceType}
-                      </span>
-                      <span className="mt-1.5 text-xs font-semibold text-slate-900">
-                        {preset.label}
-                      </span>
-                      <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
-                        {preset.description}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
 
       {/* Document Footer Bar & Primary CTA */}
-      <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-t border-[#E2E8F0] bg-slate-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px]">
           <span
-            className={`font-mono font-medium ${
+            className={`font-mono font-medium tabular-nums ${
               isOverLimit ? "text-rose-600" : "text-slate-600"
             }`}
           >
@@ -833,7 +739,7 @@ export function InputPane({
               type="button"
               disabled={isAnalyzing}
               onClick={onTrimToLimit}
-              className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+              className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
             >
               <Scissors className="h-3 w-3" />
               Trim to {MAX_INPUT_CHARS.toLocaleString()} chars
@@ -841,13 +747,13 @@ export function InputPane({
           )}
 
           <span className="text-slate-300">•</span>
-          <span className="font-mono text-slate-500">
+          <span className="font-mono tabular-nums text-slate-500">
             {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
           </span>
           <span className="hidden text-slate-300 sm:inline">•</span>
           <span className="hidden items-center gap-1.5 text-slate-500 sm:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Deterministic Offset Check Active
+            Deterministic Offset Check
           </span>
         </div>
 
@@ -860,19 +766,19 @@ export function InputPane({
             isOverLimit
               ? `Trim input to ${MAX_INPUT_CHARS.toLocaleString()} characters or fewer before extracting`
               : isEmpty
-                ? "Paste client notes or select a sample brief first"
+                ? "Paste client notes or select a scenario above first"
                 : undefined
           }
-          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 sm:ml-auto sm:w-auto"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 sm:ml-auto sm:w-auto"
         >
           {isAnalyzing ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin text-indigo-300" />
-              Analyzing &amp; Verifying...
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Extracting &amp; Verifying...
             </>
           ) : (
             <>
-              <ScanSearch className="h-4 w-4 text-emerald-400" />
+              <ScanSearch className="h-4 w-4" />
               Extract &amp; Verify Brief
             </>
           )}
