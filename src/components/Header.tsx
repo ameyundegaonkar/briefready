@@ -59,15 +59,20 @@ export function Header({
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex items-center gap-2">
             <CattoMark className="h-7 w-7 shrink-0" />
-            <span className="text-sm font-semibold tracking-tight text-[#0F172A]">
-              BriefReady
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold tracking-tight text-[#0F172A]">
+                BriefReady
+              </span>
+              <span className="hidden text-xs text-[#334155] xl:inline">
+                Turn messy client messages into a clear project plan
+              </span>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={onOpenTour}
-            title="Open interactive 5-step spotlight tour"
+            title="Take a quick guided tour"
             className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:border-slate-400 hover:bg-white"
           >
             <Compass className="h-3.5 w-3.5 text-emerald-600" />
@@ -75,11 +80,11 @@ export function Header({
           </button>
         </div>
 
-        {/* Center: Capability Pills before analysis | Switcher + Profile after analysis */}
+        {/* Center: Capability Pills before extraction | View Tabs + Project Type after extraction */}
         {!verifiedBrief ? (
-          <div className="hidden flex-wrap items-center gap-1.5 md:flex">
+          <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
             <span className="rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-1 text-[11px] font-medium text-[#334155]">
-              Exact Offset Verification · v1→v2 Reply Sync · Shareable Sign-Off
+              Backed by exact quotes · Reply updates · Client approval link
             </span>
           </div>
         ) : (
@@ -100,7 +105,7 @@ export function Header({
                     : "text-[#334155] hover:text-[#0F172A]"
                 }`}
               >
-                v1 Brief
+                Original Brief
               </button>
               <button
                 type="button"
@@ -109,8 +114,8 @@ export function Header({
                 disabled={!hasV2}
                 title={
                   hasV2
-                    ? "View updated v2 brief"
-                    : "Paste a client reply to unlock v2 Updated"
+                    ? "View updated brief with client reply"
+                    : "Add a client reply to view the updated brief"
                 }
                 onClick={() => onChangeBriefView("v2")}
                 className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
@@ -119,7 +124,7 @@ export function Header({
                     : "text-[#334155] hover:text-[#0F172A]"
                 }`}
               >
-                v2 Updated
+                Updated Brief
               </button>
               <button
                 type="button"
@@ -128,8 +133,8 @@ export function Header({
                 disabled={!hasV2}
                 title={
                   hasV2
-                    ? "Inspect character-grounded v1 → v2 scope diff"
-                    : "Paste a client reply to unlock v1 → v2 Diff"
+                    ? "See what changed after the client reply"
+                    : "Add a client reply to see what changed"
                 }
                 onClick={() => onChangeBriefView("diff")}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
@@ -138,17 +143,17 @@ export function Header({
                     : "text-[#334155] hover:text-[#0F172A]"
                 }`}
               >
-                v1 → v2 Diff
+                What Changed
               </button>
             </div>
 
             <label
-              title="Switch project-type checklist profile"
+              title="Choose project type for tailored checklist questions"
               className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-xs text-[#334155]"
             >
-              <span className="text-[11px] font-medium">Profile:</span>
+              <span className="text-[11px] font-medium">Type:</span>
               <select
-                aria-label="Project-Type Profile"
+                aria-label="Project Type"
                 value={verifiedBrief.projectType ?? "General Software"}
                 onChange={(e) =>
                   onChangeProjectType(e.target.value as ProjectType)
@@ -165,7 +170,7 @@ export function Header({
           </div>
         )}
 
-        {/* Right: Header Actions (Always spotlight-ready) */}
+        {/* Right: Header Actions */}
         <div
           data-tour="header-actions"
           className="flex flex-wrap items-center gap-1.5"
@@ -176,40 +181,40 @@ export function Header({
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onOpenReplyModal}
-                title="Paste a client's follow-up reply to compute a v1 → v2 scope diff"
+                title="Paste a client's reply to update your brief"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
               >
                 <GitCompareArrows className="h-3.5 w-3.5 text-[#334155]" />
-                <span>Paste Client Reply</span>
+                <span>Add Client Reply</span>
               </button>
 
               <button
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onOpenSignOff}
-                title="Open read-only #signoff= client approval view in a new tab"
+                title="Preview the read-only client approval page in a new tab"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
               >
                 <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Open Sign-Off</span>
+                <span>Preview Approval Page</span>
               </button>
 
               <button
                 type="button"
                 disabled={isAnalyzing}
                 onClick={() => void handleCopyLink()}
-                title="Copy compressed lz-string #signoff= link to clipboard"
+                title="Copy shareable client approval link"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
               >
                 {copiedLink ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Copied</span>
+                    <span>Link Copied</span>
                   </>
                 ) : (
                   <>
                     <Link2 className="h-3.5 w-3.5 text-[#334155]" />
-                    <span>Copy Link</span>
+                    <span>Copy Approval Link</span>
                   </>
                 )}
               </button>
@@ -219,7 +224,7 @@ export function Header({
                   type="button"
                   disabled={isAnalyzing}
                   onClick={onReset}
-                  title="Reset workspace"
+                  title="Clear workspace"
                   className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#334155] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -231,11 +236,11 @@ export function Header({
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onOpenExport}
-                title="Open Export modal with WhatsApp vs Formal Email tone switcher, Markdown, and PDF"
+                title="Copy WhatsApp/Email questions or download project brief"
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-45"
               >
                 <Send className="h-3.5 w-3.5" />
-                <span>Export</span>
+                <span>Copy Questions / Export</span>
               </button>
             </>
           ) : (
@@ -245,7 +250,7 @@ export function Header({
                   type="button"
                   disabled={isAnalyzing}
                   onClick={onReset}
-                  title="Reset workspace"
+                  title="Clear workspace"
                   className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#334155] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -256,11 +261,11 @@ export function Header({
               <button
                 type="button"
                 disabled
-                title="Analyze a brief first to customize clarifying questions, WhatsApp/Email tone, and #signoff= links"
-                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-1.5 text-xs font-semibold text-[#334155]/75"
+                title="Extract a project brief first to copy questions or share the approval page"
+                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-1.5 text-xs font-semibold text-[#334155]/80"
               >
                 <Send className="h-3.5 w-3.5" />
-                <span>Export &amp; Sign-Off</span>
+                <span>Copy Questions / Export</span>
               </button>
             </>
           )}

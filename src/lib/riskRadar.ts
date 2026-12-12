@@ -13,14 +13,13 @@ const EXTERNAL_DEPENDENCY_PATTERN =
   /\b(stripe|razorpay|shopify|wordpress|godaddy|namecheap|oauth|sso|google sso|slack|webhook|hubspot|salesforce|zapier|airtable|apple developer|google play|play console|hipaa|gdpr|pci|kyc|api key|third[- ]party|payment gateway|whatsapp api|crm|erp)\b/i;
 
 /**
- * Pure deterministic risk & red-flag analyzer inspecting a verified brief
- * for missing critical pillars, intra-slot conflicts, external dependencies,
- * and downgraded vague requirements.
+ * Checks a verified brief for missing essential details, conflicting numbers,
+ * third-party dependencies, and vague wording.
  */
 export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
   const risks: ScopeRiskItem[] = [];
 
-  // 1. High Risk: Unconfirmed Budget or Deadline
+  // 1. Missing Essential Info: Unconfirmed Budget or Deadline
   const budgetOpen =
     brief.missingSlots.some((m) => m.slot === "budget" && !m.isResolved) ||
     brief.requirements.some(
@@ -39,13 +38,13 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-budget-timeline",
       severity: "high",
-      title: `Scope Blocker: Unconfirmed ${missingParts.join(" & ")}`,
+      title: `Missing Essential Info: ${missingParts.join(" & ")}`,
       mitigation:
-        "Lock numeric budget cap and target launch date before committing engineering capacity.",
+        "Agree on a clear budget and launch date in writing before starting work.",
     });
   }
 
-  // 2. Scope Blocker: Conflicting Numbers / Signals Detected
+  // 2. Missing Essential Info: Conflicting Numbers / Dates
   const conflictReqs = brief.requirements.filter((r) =>
     r.verificationBadge.startsWith("Conflict detected")
   );
@@ -56,12 +55,12 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-conflicts",
       severity: "high",
-      title: "Scope Blocker: Conflicting Numbers Detected",
-      mitigation: `Resolve contradictory signals in ${slots} with a single written client confirmation.`,
+      title: "Missing Essential Info: Conflicting Details Found",
+      mitigation: `Ask the client to confirm one final answer for ${slots} so nothing is misunderstood.`,
     });
   }
 
-  // 3. Needs Alignment: Vague Requirements / Deliverables Downgraded
+  // 3. Needs Client Decision: Vague Wording
   const vagueCount =
     brief.requirements.filter((r) =>
       r.verificationBadge.startsWith("Downgraded: Vague term")
@@ -74,15 +73,15 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-vague",
       severity: "medium",
-      title: `Needs Alignment: ${vagueCount} Vague ${
-        vagueCount === 1 ? "Requirement" : "Requirements"
-      } Downgraded`,
+      title: `Needs Client Decision: ${vagueCount} ${
+        vagueCount === 1 ? "Detail Needs" : "Details Need"
+      } Clearer Wording`,
       mitigation:
-        "Replace subjective adjectives or unbounded phrases ('etc.', 'like ...') with measurable acceptance criteria.",
+        'Replace subjective words (like "modern" or "fast") or "etc." with specific examples or numbers.',
     });
   }
 
-  // 4. Needs Alignment: External Integration / Compliance Dependency
+  // 4. Needs Client Decision: External Tool / Account Access
   const dependencyText = [
     brief.rawText,
     ...brief.requirements.map((r) => `${r.statement} ${r.exactQuote}`),
@@ -93,12 +92,12 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-external-dep",
       severity: "medium",
-      title: "Needs Alignment: External Integration / Compliance Dependency",
-      mitigation: `Confirm client credentials, sandbox access, and account ownership for ${depMatch[0]} before kickoff.`,
+      title: "Needs Client Decision: Third-Party Tool or Account Access",
+      mitigation: `Confirm who owns the ${depMatch[0]} account and can share logins or test access.`,
     });
   }
 
-  // 5. Needs Alignment: Final Approval Owner Unconfirmed (if under 4 pills)
+  // 5. Needs Client Decision: Final Approver Missing
   const ownerOpen = brief.missingSlots.some(
     (m) => m.slot === "approvalOwner" && !m.isResolved
   );
@@ -106,9 +105,9 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-approval-owner",
       severity: "medium",
-      title: "Needs Alignment: Final Approval Owner Unconfirmed",
+      title: "Needs Client Decision: No Final Approver Named",
       mitigation:
-        "Name a single stakeholder responsible for final deliverable sign-off to prevent review bottlenecks.",
+        "Confirm which single person gives final approval so feedback does not get stuck.",
     });
   }
 
@@ -116,9 +115,9 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-clear",
       severity: "low",
-      title: "Ready for Sign-Off: Scope Grounded",
+      title: "Ready for Client Approval: All Key Details Clear",
       mitigation:
-        "All core pillars, quotes, and constraints are verified with no open conflicts.",
+        "All key project details, quotes, and constraints are confirmed with no open conflicts.",
     });
   }
 

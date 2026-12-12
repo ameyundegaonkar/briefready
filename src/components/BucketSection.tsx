@@ -70,6 +70,25 @@ function isSameSpan(a: QuoteSpan | null, b: QuoteSpan | null): boolean {
   return a.start === b.start && a.end === b.end;
 }
 
+function formatFriendlyBadge(badge: string): string {
+  if (badge.startsWith("Verified quote · ")) {
+    return badge.replace("Verified quote · ", "Confirmed from message · ");
+  }
+  if (badge.startsWith("Approved · ")) {
+    return badge.replace("Approved · ", "Approved from message · ");
+  }
+  if (badge.startsWith("Downgraded: Vague term")) {
+    return badge.replace("Downgraded: Vague term", "Needs Clearer Details");
+  }
+  if (badge === "Downgraded: Quote not found verbatim") {
+    return "Needs Confirmation · Quote not matched";
+  }
+  if (badge.startsWith("Conflict detected in ")) {
+    return badge.replace("Conflict detected in ", "Conflicting details in ");
+  }
+  return badge;
+}
+
 export function BucketSection({
   variant,
   items,
@@ -118,37 +137,37 @@ export function BucketSection({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-      <div className="flex items-center justify-between border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
+    <section className="overflow-hidden rounded-xl border border-[#DCE1E7] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="flex items-center justify-between border-b border-[#DCE1E7] bg-[#F4F6F9]/80 px-4 py-3">
         <div className="flex items-center gap-2">
           {isConfirmed ? (
-            <CheckCircle2 className="h-4 w-4 text-[#059669]" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           ) : (
-            <AlertTriangle className="h-4 w-4 text-[#D97706]" />
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
           )}
-          <h3 className="text-sm font-semibold tracking-tight text-[#18181B]">
+          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
             {isConfirmed
-              ? "Confirmed Scope"
-              : "Needs Clarification"}
+              ? "Confirmed Details"
+              : "Needs Clearer Details"}
           </h3>
         </div>
         <span
-          className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums ${
+          className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
             isConfirmed
-              ? "border-emerald-200/80 bg-[#ECFDF5] text-[#059669]"
-              : "border-amber-200/80 bg-[#FFFBEB] text-[#D97706]"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-amber-200 bg-amber-50 text-amber-800"
           }`}
         >
           {items.length}
         </span>
       </div>
 
-      <div className="divide-y divide-[#E6E5E0]/70">
+      <div className="divide-y divide-[#DCE1E7]/70">
         {items.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-[#64748B]">
+          <p className="px-4 py-6 text-center text-xs text-[#334155]">
             {isConfirmed
-              ? "No confirmed requirements yet. Approve unclear items or review source notes."
-              : "No unclear or conflicting items flagged."}
+              ? "No confirmed details yet. Approve items below or extract from your client's message."
+              : "No unclear or conflicting details found."}
           </p>
         ) : (
           items.map((item) => {
@@ -159,6 +178,7 @@ export function BucketSection({
               itemOrigin === activeSourceOrigin &&
               isSameSpan(item.quoteSpan, activeSpan);
             const isFocused = focusedCardId === cardId;
+            const friendlyBadge = formatFriendlyBadge(item.verificationBadge);
 
             return (
               <article
@@ -166,14 +186,14 @@ export function BucketSection({
                 id={`card-${cardId}`}
                 className={`p-4 transition-colors ${
                   isFocused
-                    ? "animate-quote-pulse bg-[#ECFDF5]/40 ring-1 ring-inset ring-[#059669]/40"
+                    ? "animate-quote-pulse bg-emerald-50/60 ring-1 ring-inset ring-emerald-500/40"
                     : isConfirmed
                       ? isActiveHighlight
-                        ? "bg-[#ECFDF5]/35"
-                        : "bg-white hover:bg-[#FAF9F6]/40"
+                        ? "bg-emerald-50/40"
+                        : "bg-white hover:bg-[#F4F6F9]/50"
                       : isActiveHighlight
-                        ? "bg-[#FFFBEB]/60"
-                        : "bg-[#FFFBEB]/20 hover:bg-[#FFFBEB]/35"
+                        ? "bg-amber-50/70"
+                        : "bg-amber-50/25 hover:bg-amber-50/45"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -192,26 +212,26 @@ export function BucketSection({
                         onClick={() =>
                           onHighlight(item.quoteSpan!, variant, itemOrigin)
                         }
-                        title="Click to inspect exact character span in source"
+                        title="Show this quote in the client message"
                         className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors ${
                           isConfirmed
-                            ? "bg-[#ECFDF5] text-[#059669] hover:bg-emerald-100/80"
-                            : "bg-[#FFFBEB] text-[#D97706] hover:bg-amber-100/80"
+                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "bg-amber-50 text-amber-800 hover:bg-amber-100"
                         }`}
                       >
-                        {item.verificationBadge.includes("chars ")
-                          ? item.verificationBadge
-                          : `${item.verificationBadge} · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`}
+                        {friendlyBadge.includes("chars ")
+                          ? friendlyBadge
+                          : `${friendlyBadge} · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`}
                       </button>
                     ) : (
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                           isConfirmed
-                            ? "bg-[#ECFDF5] text-[#059669]"
-                            : "bg-[#FFFBEB] text-[#D97706]"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-800"
                         }`}
                       >
-                        {item.verificationBadge}
+                        {friendlyBadge}
                       </span>
                     )}
                   </div>
@@ -349,31 +369,31 @@ export function BucketSection({
                             ? isConfirmed
                               ? "border-emerald-400 bg-emerald-100 text-emerald-900"
                               : "border-amber-400 bg-amber-100 text-amber-900"
-                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
                         }`}
                       >
                         <Highlighter className="h-3 w-3" />
-                        Highlight in Source
+                        Show in Message
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => startEditing(item)}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:bg-[#F4F6F9]"
                     >
                       <Pencil className="h-3 w-3" />
-                      {isConfirmed ? "Edit" : "Edit Statement"}
+                      {isConfirmed ? "Edit" : "Edit Detail"}
                     </button>
 
                     {!isConfirmed && (
                       <button
                         type="button"
                         onClick={() => applyCrispTemplate(item)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#FAF9F6]"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:bg-[#F4F6F9]"
                       >
-                        <Wand2 className="h-3 w-3 text-[#64748B]" />
-                        Use Crisp Template
+                        <Wand2 className="h-3 w-3 text-[#334155]" />
+                        Use Example Template
                       </button>
                     )}
 
@@ -381,16 +401,16 @@ export function BucketSection({
                       <button
                         type="button"
                         onClick={() => onToggleStatus(item.id, "unclear")}
-                        className="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-medium text-[#D97706] hover:bg-amber-100/70"
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100/80"
                       >
                         <ArrowDownCircle className="h-3 w-3" />
-                        Move to Unclear
+                        Mark Needs Details
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => onToggleStatus(item.id, "confirmed")}
-                        className="inline-flex items-center gap-1 rounded-full bg-[#059669] px-3 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                       >
                         <CheckCircle2 className="h-3 w-3" />
                         Approve &amp; Confirm
@@ -400,10 +420,10 @@ export function BucketSection({
                     <button
                       type="button"
                       onClick={() => onDelete(item.id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#64748B] hover:border-rose-200 hover:bg-[#FFF1F2] hover:text-[#E11D48]"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#334155] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
                     >
                       <Trash2 className="h-3 w-3" />
-                      {isConfirmed ? "Delete" : "Dismiss"}
+                      {isConfirmed ? "Remove" : "Dismiss"}
                     </button>
                   </div>
                 )}

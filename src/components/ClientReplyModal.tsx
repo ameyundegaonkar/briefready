@@ -112,18 +112,18 @@ export function ClientReplyModal({
               <GitCompareArrows className="h-4 w-4 text-[#18181B]" />
               <h2
                 id="reply-modal-title"
-                className="text-base font-semibold tracking-tight text-[#18181B]"
+                className="text-base font-semibold tracking-tight text-[#0F172A]"
               >
-                Paste Client Reply (v1 → v2 Re-Sync)
+                Add Client Reply
               </h2>
             </div>
-            <p className="mt-0.5 text-xs text-[#64748B]">
+            <p className="mt-0.5 text-xs text-[#334155]">
               Paste, upload, or load a sample follow-up reply for{" "}
-              <span className="font-medium text-[#18181B]">
+              <span className="font-semibold text-[#0F172A]">
                 {v1Brief.projectTitle}
               </span>
-              . Every resolved pillar and updated item is verified against exact
-              character offsets in the reply.
+              . We will match every new answer and change to exact quotes in the
+              reply.
             </p>
           </div>
           <button
@@ -289,12 +289,12 @@ export function ClientReplyModal({
               {isSyncing ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Verifying Reply &amp; Syncing v2...
+                  Updating Brief...
                 </>
               ) : (
                 <>
                   <GitCompareArrows className="h-3.5 w-3.5" />
-                  Verify Reply &amp; Sync v2
+                  Update Brief with Reply
                 </>
               )}
             </button>

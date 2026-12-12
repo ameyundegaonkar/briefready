@@ -1,7 +1,7 @@
 import {
   ArrowRight,
   Compass,
-  FileSearch,
+  FileCheck2,
   GitCompareArrows,
   Layers,
   Link2,
@@ -11,76 +11,75 @@ import {
 interface EmptyStateBlueprintProps {
   hasInputText: boolean;
   isAnalyzing: boolean;
-  onAnalyzeNow: () => void;
+  onPrimaryAction: () => void;
   onOpenTour: () => void;
 }
 
 const CAPABILITIES = [
   {
-    icon: FileSearch,
-    title: "Exact Offset Grounding",
+    icon: FileCheck2,
+    title: "Exact Quote Proof",
     description:
-      'Verifies every extracted scope claim verbatim against source offsets (chars X–Y) and downgrades vague words ("fast", "responsive").',
+      "Every confirmed detail links directly back to the client's exact words so nothing is guessed or invented.",
     accentClass: "text-emerald-700",
     badgeBg: "bg-emerald-50 border-emerald-200",
   },
   {
     icon: Layers,
-    title: "Project-Type Profiles",
+    title: "Tailored Project Checklists",
     description:
-      "Auto-classifies Web App, Website, Mobile App, or Automation Tool and injects domain-specific blind-spot checks.",
+      "Spots whether you are building a Website, Web App, Mobile App, or Automation Tool and checks for common blind spots.",
     accentClass: "text-[#0F172A]",
     badgeBg: "bg-[#F4F6F9] border-[#DCE1E7]",
   },
   {
     icon: GitCompareArrows,
-    title: "v1 → v2 Reply Re-Sync",
+    title: "Easy Client Reply Updates",
     description:
-      "Paste a client's follow-up email or chat to compute a side-by-side diff of newly verified answers, budget/date changes, and open items.",
+      "Paste a client's follow-up email or chat to automatically see what got answered, what changed, and what is still open.",
     accentClass: "text-amber-700",
     badgeBg: "bg-amber-50 border-amber-200",
   },
   {
     icon: Link2,
-    title: "Shareable #signoff= Links",
+    title: "1-Click Client Approval Page",
     description:
-      "Customize clarifying questions, format for WhatsApp or Formal Email, and open a live read-only client sign-off page in one click.",
+      "Turn missing details into a ready-to-send WhatsApp or Email message, or share a clean approval link with your client.",
     accentClass: "text-emerald-700",
     badgeBg: "bg-emerald-50 border-emerald-200",
   },
 ] as const;
 
 const PIPELINE_STAGES = [
-  { step: "1", label: "Ingest .txt/.eml/.pdf" },
-  { step: "2", label: "Schema Extract" },
-  { step: "3", label: "Offset & Injection Guard" },
-  { step: "4", label: "Client Sign-Off" },
+  { step: "1", label: "Paste or Upload Message" },
+  { step: "2", label: "Extract Key Details" },
+  { step: "3", label: "Match Exact Quotes" },
+  { step: "4", label: "Share for Client Approval" },
 ] as const;
 
 export function EmptyStateBlueprint({
   hasInputText,
   isAnalyzing,
-  onAnalyzeNow,
+  onPrimaryAction,
   onOpenTour,
 }: EmptyStateBlueprintProps) {
   return (
     <div className="flex flex-col justify-between gap-4 lg:min-h-[620px]">
-      {/* Hero Header + Action Row + 2x2 Feature Grid */}
       <section className="flex flex-1 flex-col justify-between rounded-xl border border-[#DCE1E7] bg-white p-6 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Deterministic Scope &amp; Quote Engine
+            Quote-Backed Project Planning
           </span>
 
           <h2 className="mt-3.5 text-xl font-semibold tracking-tight text-[#0F172A] sm:text-2xl">
-            Turn messy client threads into verified scope specs
+            Turn messy client messages into a clear project plan
           </h2>
 
           <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[#334155] sm:text-[13px]">
-            Choose a sample scenario on the left—or paste your own email,
-            WhatsApp export, or PDF—to verify every claim against exact source
-            character offsets.
+            Pick a sample message on the left—or paste your own email, chat
+            thread, or PDF—to check what is confirmed and what still needs
+            answers before you start work.
           </p>
 
           {/* Primary Action Row */}
@@ -88,13 +87,13 @@ export function EmptyStateBlueprint({
             <button
               type="button"
               disabled={isAnalyzing}
-              onClick={onAnalyzeNow}
+              onClick={onPrimaryAction}
               className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0F172A] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
                 {hasInputText
-                  ? "Analyze & Verify Current Text"
-                  : "Load & Analyze Sample #1 (B2B SaaS MVP)"}
+                  ? "Extract Project Brief"
+                  : "Load Sample #1 (B2B SaaS MVP)"}
               </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -110,14 +109,14 @@ export function EmptyStateBlueprint({
           </div>
         </div>
 
-        {/* 2x2 Feature Grid */}
+        {/* 2x2 Plain-English Welcome Cards */}
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {CAPABILITIES.map((cap) => {
             const Icon = cap.icon;
             return (
               <div
                 key={cap.title}
-                className="rounded-xl border border-[#DCE1E7] bg-[#F4F6F9]/70 p-4 transition-colors hover:bg-white"
+                className="rounded-xl border border-[#DCE1E7] bg-[#F4F6F9]/75 p-4 transition-colors hover:bg-white"
               >
                 <div className="flex items-center gap-2.5">
                   <span
@@ -138,9 +137,9 @@ export function EmptyStateBlueprint({
         </div>
       </section>
 
-      {/* 4-Stage Pipeline Footer Bar */}
+      {/* 4-Step Flow Bar */}
       <section
-        aria-label="4-stage deterministic verification pipeline"
+        aria-label="How BriefReady works in 4 simple steps"
         className="rounded-xl border border-[#DCE1E7] bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">

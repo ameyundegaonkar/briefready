@@ -186,21 +186,23 @@ export function DeliverablesChecklist({
                                   itemOrigin
                                 )
                               }
-                              title="Click to highlight exact character span in source"
+                              title="Show this item in the client message"
                               className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums transition-colors ${
                                 item.isQuoteVerified
-                                  ? "border-emerald-200/80 bg-[#ECFDF5] text-[#059669] hover:bg-emerald-100/70"
-                                  : "border-amber-200/80 bg-[#FFFBEB] text-[#D97706] hover:bg-amber-100/70"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
                               }`}
                             >
-                              chars {item.quoteSpan.start}–{item.quoteSpan.end}
+                              {item.isQuoteVerified
+                                ? `Confirmed from message · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`
+                                : `Needs clearer details · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`}
                             </button>
                           ) : (
                             <span
                               className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                                 item.isQuoteVerified
-                                  ? "bg-[#ECFDF5] text-[#059669]"
-                                  : "bg-[#FFFBEB] text-[#D97706]"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-amber-50 text-amber-800"
                               }`}
                             >
                               {item.verificationBadge}
@@ -258,7 +260,7 @@ export function DeliverablesChecklist({
                               }`}
                             >
                               <Highlighter className="h-3 w-3" />
-                              Highlight in Source
+                              Show in Message
                             </button>
                           )}
                           <button

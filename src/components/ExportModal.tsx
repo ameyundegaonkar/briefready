@@ -156,26 +156,26 @@ export function ExportModal({
           <div>
             <h2
               id="export-modal-title"
-              className="text-base font-semibold tracking-tight text-[#18181B]"
+              className="text-base font-semibold tracking-tight text-[#0F172A]"
             >
-              Export &amp; Client Follow-Up
+              Copy Questions &amp; Export Brief
             </h2>
-            <p className="text-xs text-[#64748B]">
-              Share a quote-grounded brief, send curated questions, or copy a
-              zero-backend client sign-off link.
+            <p className="text-xs text-[#334155]">
+              Copy a ready-to-send message, download the project brief, or share
+              a clean approval page link with your client.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-full border border-emerald-200/80 bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#059669]">
-                Scope Readiness: {metrics.readinessPercent}%
+              <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-700">
+                Ready: {metrics.readinessPercent}%
               </span>
-              <span className="inline-flex items-center rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#64748B]">
-                {metrics.rawWordCount.toLocaleString()} raw{" "}
+              <span className="inline-flex items-center rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#334155]">
+                {metrics.rawWordCount.toLocaleString()}{" "}
                 {metrics.rawWordCount === 1 ? "word" : "words"} →{" "}
-                {metrics.verifiedQuotesCount} verified{" "}
+                {metrics.verifiedQuotesCount} exact{" "}
                 {metrics.verifiedQuotesCount === 1 ? "quote" : "quotes"}
               </span>
               {brief.projectType && (
-                <span className="inline-flex items-center rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-2.5 py-0.5 text-[11px] font-medium text-[#18181B]">
+                <span className="inline-flex items-center rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A]">
                   {brief.projectType}
                 </span>
               )}
@@ -191,25 +191,24 @@ export function ExportModal({
           </button>
         </div>
 
-        {/* Shareable Sign-Off Link Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5E0] bg-[#FAF9F6] px-5 py-2.5">
-          <span className="text-xs font-medium text-[#64748B]">
-            Zero-backend client review link (compressed via{" "}
-            <code className="font-mono text-[11px] text-[#18181B]">lz-string</code>)
+        {/* Shareable Client Approval Link Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE1E7] bg-[#F4F6F9] px-5 py-2.5">
+          <span className="text-xs font-medium text-[#334155]">
+            Shareable Client Approval Link (no login needed for your client)
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleOpenSignOffNewTab}
-              className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-white px-3 py-1 text-xs font-medium text-[#18181B] hover:bg-[#FAF9F6]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-3 py-1 text-xs font-medium text-[#0F172A] hover:bg-slate-50"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-[#059669]" />
-              Open Sign-Off
+              <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
+              Preview Approval Page
             </button>
             <button
               type="button"
               onClick={handleCopySignOffLink}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1 text-xs font-medium text-white hover:bg-[#27272A]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1 text-xs font-medium text-white hover:bg-slate-800"
             >
               {copiedKey === "signoff-link" ? (
                 <>
@@ -219,7 +218,7 @@ export function ExportModal({
               ) : (
                 <>
                   <Link2 className="h-3.5 w-3.5" />
-                  Copy Shareable Sign-Off Link
+                  Copy Approval Link
                 </>
               )}
             </button>
@@ -230,7 +229,7 @@ export function ExportModal({
         <div
           role="tablist"
           aria-label="Export formats"
-          className="flex flex-wrap gap-1.5 border-b border-[#E6E5E0] bg-[#FAF9F6]/60 px-5 py-2.5"
+          className="flex flex-wrap gap-1.5 border-b border-[#DCE1E7] bg-[#F4F6F9]/60 px-5 py-2.5"
         >
           <button
             type="button"
@@ -239,12 +238,12 @@ export function ExportModal({
             onClick={() => setActiveTab("markdown")}
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
               activeTab === "markdown"
-                ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-[#E6E5E0]"
-                : "text-[#64748B] hover:text-[#18181B]"
+                ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-[#DCE1E7]"
+                : "text-[#334155] hover:text-[#0F172A]"
             }`}
           >
-            <FileText className="h-3.5 w-3.5 text-[#18181B]" />
-            Structured Scope Brief (.md)
+            <FileText className="h-3.5 w-3.5 text-[#0F172A]" />
+            Project Brief (.md)
           </button>
 
           <button
@@ -254,12 +253,12 @@ export function ExportModal({
             onClick={() => setActiveTab("followup")}
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
               activeTab === "followup"
-                ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-[#E6E5E0]"
-                : "text-[#64748B] hover:text-[#18181B]"
+                ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-[#DCE1E7]"
+                : "text-[#334155] hover:text-[#0F172A]"
             }`}
           >
-            <MessageSquareText className="h-3.5 w-3.5 text-[#D97706]" />
-            Client Follow-Up Message
+            <MessageSquareText className="h-3.5 w-3.5 text-amber-600" />
+            Client Message (WhatsApp / Email)
           </button>
 
           <button

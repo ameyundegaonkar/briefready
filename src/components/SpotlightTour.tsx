@@ -10,33 +10,33 @@ interface TourStep {
 const TOUR_STEPS: readonly TourStep[] = [
   {
     target: "samples",
-    title: "1-Click Test Scenarios",
+    title: "Try a Sample Message",
     description:
-      "Pick from 5 realistic client threads (SaaS MVP, Hinglish mobile app, multi-stakeholder email, ₹ INR budget, or automation bot) to test edge cases immediately. Every sample verifies locally with zero API delay.",
+      "Pick any of these 5 realistic client messages to load it into the text box—like startup call notes, a Hinglish WhatsApp chat, or an email thread. Nothing runs automatically until you click Extract Project Brief.",
   },
   {
     target: "dropzone",
-    title: "Multi-Format Thread Ingestion",
+    title: "Upload Emails, Chats, or PDFs",
     description:
-      "Drop raw .txt, .eml, or .pdf discovery files directly—no manual copy-pasting or cleanup needed. BriefReady normalizes headers and line endings so character offsets stay exact.",
+      "Drop raw .txt, .eml, or .pdf files straight into this box instead of copying and pasting line by line. We clean up email headers and formatting for you.",
   },
   {
     target: "analyze-btn",
-    title: "Deterministic Quote Verification",
+    title: "Extract Project Brief",
     description:
-      "Extracts 7 core scope pillars and verifies every quote against exact character offsets (chars X–Y), downgrading vague terms and blocking prompt injections. Unsupported claims are never presented as confirmed.",
+      "Click here to organize the message into 7 key project details, back up every confirmed point with an exact quote, and flag vague wording like \"fast\" or \"responsive\".",
   },
   {
     target: "workspace",
-    title: "Verified Spec, Risk Radar & v1 → v2 Reply Sync",
+    title: "Review Confirmed & Missing Details",
     description:
-      "Inspect verified quotes (click any quote to highlight its exact span in the source), review risk flags, or paste a client reply to compute a v1 → v2 diff. Open pillars stay locked until explicitly confirmed.",
+      "Click any quote badge to jump to that exact spot in the client's message, check off deliverables, or add a client's reply to see what changed.",
   },
   {
     target: "header-actions",
-    title: "Question Builder & #signoff= Links",
+    title: "Send Questions & Share Approval Page",
     description:
-      "Customize clarifying questions, format follow-ups for WhatsApp or Formal Email, and open a live read-only client sign-off page in one click. Share compressed #signoff= URLs with zero backend storage.",
+      "Copy ready-to-send WhatsApp or Email questions for your client, or preview and share a read-only client approval link in one click.",
   },
 ] as const;
 
@@ -206,10 +206,9 @@ export function SpotlightTour({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="BriefReady interactive quick tour"
+      aria-label="BriefReady quick tour"
       className="fixed inset-0 z-50 print:hidden"
     >
-      {/* Click-catcher backdrop */}
       <div
         aria-hidden="true"
         onClick={onClose}
@@ -218,7 +217,6 @@ export function SpotlightTour({
         }`}
       />
 
-      {/* Illuminated Spotlight Cutout */}
       {spotlight && (
         <div
           aria-hidden="true"
@@ -233,7 +231,6 @@ export function SpotlightTour({
         />
       )}
 
-      {/* Modern Popover Card */}
       <div
         style={
           popoverPos
@@ -266,7 +263,6 @@ export function SpotlightTour({
           </button>
         </div>
 
-        {/* Visual Progress Bar */}
         <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#F4F6F9]">
           <div
             style={{ width: `${progressPercent}%` }}
@@ -286,11 +282,14 @@ export function SpotlightTour({
             <button
               type="button"
               disabled={isAnalyzing}
-              onClick={onTrySample1}
+              onClick={() => {
+                onTrySample1();
+                setStepIndex(2);
+              }}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 underline decoration-emerald-400 underline-offset-4 transition-colors hover:text-emerald-900 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Try Sample #1 Now</span>
+              <span>Try Sample #1</span>
             </button>
           </div>
         )}

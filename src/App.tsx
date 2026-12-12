@@ -256,24 +256,26 @@ function buildRiskBannerText(
   unclearCount: number
 ): string {
   if (openMissingCount === 0 && unclearCount === 0) {
-    return "All 7 core pillars verified — brief is ready for client sign-off";
+    return "All 7 key project details are confirmed — ready for client approval";
   }
 
   const parts: string[] = [];
   if (openMissingCount > 0) {
     parts.push(
-      `${openMissingCount} core ${
-        openMissingCount === 1 ? "pillar" : "pillars"
-      } unconfirmed`
+      `${openMissingCount} key ${
+        openMissingCount === 1 ? "detail" : "details"
+      } missing`
     );
   }
   if (unclearCount > 0) {
     parts.push(
-      `${unclearCount} ambiguous ${unclearCount === 1 ? "item" : "items"}`
+      `${unclearCount} ${
+        unclearCount === 1 ? "item needs" : "items need"
+      } clearer details`
     );
   }
 
-  return `${parts.join(" and ")} need client sign-off before kickoff`;
+  return `${parts.join(" and ")} before starting work`;
 }
 
 export default function App() {
@@ -314,6 +316,7 @@ export default function App() {
   );
   const [showAllRisks, setShowAllRisks] = useState(false);
   const [expandedRiskId, setExpandedRiskId] = useState<string | null>(null);
+  const [samplePulseTick, setSamplePulseTick] = useState(0);
   const [userCleared, setUserCleared] = useState(
     Boolean(initial.userCleared)
   );
@@ -384,72 +387,32 @@ export default function App() {
   );
 
   const handleSelectPreset = (preset: SamplePreset) => {
-    void handleTrySamplePreset(preset);
-  };
-
-  const handleTrySamplePreset = async (preset: SamplePreset) => {
-    const now = Date.now();
-    if (
-      isAnalyzingLockRef.current ||
-      isAnalyzing ||
-      now - lastAnalyzeAtRef.current < 400
-    ) {
+    if (isAnalyzingLockRef.current || isAnalyzing) {
       return;
     }
 
-    lastAnalyzeAtRef.current = now;
-    isAnalyzingLockRef.current = true;
-    setIsAnalyzing(true);
     setUserCleared(false);
     setRawText(preset.rawText);
-    setError(null);
-    setPreflightNotice(null);
+    setV1Brief(null);
+    setV2Brief(null);
+    setBriefDelta(null);
+    setActiveBriefView("v1");
+    setActiveSourceOrigin("initial");
     setActiveSpan(null);
     setFocusedCardId(null);
     setActiveFilter("all");
     setShowAllRisks(false);
-
-    try {
-      const cachedSample = getCachedSampleExtraction(preset.rawText);
-      if (cachedSample) {
-        const verified = verifyBrief(preset.rawText, cachedSample);
-        setV1Brief(verified);
-        setV2Brief(null);
-        setBriefDelta(null);
-        setActiveBriefView("v1");
-        setActiveSourceOrigin("initial");
-        setViewMode("grounding");
-        setMobilePane("brief");
-        addToast(`"${preset.label}" loaded & verified`);
-        return;
-      }
-
-      const response = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawText: preset.rawText }),
-      });
-      if (!response.ok) {
-        throw new Error(`Extraction failed (HTTP ${response.status}).`);
-      }
-      const payload = (await response.json()) as RawExtractionResponse;
-      const verified = verifyBrief(preset.rawText, payload);
-      setV1Brief(verified);
-      setV2Brief(null);
-      setBriefDelta(null);
-      setActiveBriefView("v1");
-      setActiveSourceOrigin("initial");
-      setViewMode("grounding");
-      setMobilePane("brief");
-      addToast(`"${preset.label}" extracted & verified`);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to analyze scenario."
-      );
-    } finally {
-      isAnalyzingLockRef.current = false;
-      setIsAnalyzing(false);
-    }
+    setExpandedRiskId(null);
+    setError(null);
+    setReplyError(null);
+    setPreflightNotice(null);
+    setViewMode("edit");
+    setMobilePane("input");
+    setSamplePulseTick((prev) => prev + 1);
+    addToast(
+      `Loaded "${preset.label}" — click Extract Project Brief when ready`,
+      "info"
+    );
   };
 
   const handleReset = () => {
@@ -1142,7 +1105,7 @@ export default function App() {
     const url = buildSignOffUrl(activeBrief);
     try {
       await navigator.clipboard.writeText(url);
-      addToast("Shareable sign-off link copied");
+      addToast("Client approval link copied");
     } catch {
       const ta = document.createElement("textarea");
       ta.value = url;
@@ -1152,7 +1115,7 @@ export default function App() {
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      addToast("Shareable sign-off link copied");
+      addToast("Client approval link copied");
     }
   };
 
@@ -1187,14 +1150,14 @@ export default function App() {
     }
   }, []);
 
-  const handleAnalyzePreloadedOrSample = () => {
+  const handleEmptyStatePrimaryAction = () => {
     if (rawText.trim().length > 0) {
       void handleAnalyze();
       return;
     }
     const defaultPreset = SAMPLE_PRESETS[0];
     if (defaultPreset) {
-      void handleTrySamplePreset(defaultPreset);
+      handleSelectPreset(defaultPreset);
     }
   };
 
@@ -1247,7 +1210,7 @@ export default function App() {
                   : "text-[#64748B] hover:text-[#18181B]"
               }`}
             >
-              <span>Scope Document</span>
+              <span>Project Brief</span>
               {activeBrief && (
                 <span
                   className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
@@ -1296,6 +1259,7 @@ export default function App() {
               onDismissPreflightNotice={() => setPreflightNotice(null)}
               onNotify={addToast}
               onAnalyze={handleAnalyze}
+              samplePulseTick={samplePulseTick}
             />
           </div>
 
@@ -1311,12 +1275,12 @@ export default function App() {
               <EmptyStateBlueprint
                 hasInputText={rawText.trim().length > 0}
                 isAnalyzing={isAnalyzing}
-                onAnalyzeNow={handleAnalyzePreloadedOrSample}
+                onPrimaryAction={handleEmptyStatePrimaryAction}
                 onOpenTour={() => setIsTourOpen(true)}
               />
             ) : (
               <>
-                {/* Executive Spec Header: Readiness Score + Kickoff Status + Collapsible Scope Notes */}
+                {/* Executive Spec Header: Readiness Score + Status + Collapsible Alignment Notes */}
                 <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -1325,7 +1289,7 @@ export default function App() {
                           {activeBrief.projectTitle}
                         </h1>
                         <label className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-0.5 text-[11px] font-medium text-[#334155]">
-                          <span>Profile:</span>
+                          <span>Type:</span>
                           <select
                             aria-label="Project Type"
                             value={
@@ -1355,7 +1319,7 @@ export default function App() {
                         {briefMetrics && (
                           <span className="ml-2 font-mono text-[11px] tabular-nums text-[#334155]">
                             ({briefMetrics.rawWordCount.toLocaleString()} words →{" "}
-                            {briefMetrics.verifiedQuotesCount} verified quotes)
+                            {briefMetrics.verifiedQuotesCount} exact quotes)
                           </span>
                         )}
                       </p>
@@ -1369,13 +1333,13 @@ export default function App() {
                       }`}
                     >
                       <span>
-                        {verifiedPillarsCount}/{CORE_SLOTS.length} Core Pillars
-                        Verified
+                        {verifiedPillarsCount} of {CORE_SLOTS.length} Key Details
+                        Confirmed
                       </span>
                     </div>
                   </div>
 
-                  {/* Compact Kickoff Status Line */}
+                  {/* Compact Readiness Status Line */}
                   <div
                     className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
                       criticalDecisionsNeeded > 0
@@ -1389,11 +1353,11 @@ export default function App() {
                           <ShieldAlert className="h-4 w-4 shrink-0" />
                           <span>
                             <strong className="font-semibold">
-                              Kickoff Blocked —{" "}
+                              Waiting on{" "}
                               <span className="font-mono tabular-nums">
                                 {criticalDecisionsNeeded}
                               </span>{" "}
-                              Critical{" "}
+                              Essential{" "}
                               {criticalDecisionsNeeded === 1
                                 ? "Decision"
                                 : "Decisions"}
@@ -1410,7 +1374,7 @@ export default function App() {
                             className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:bg-slate-50"
                           >
                             <GitCompareArrows className="h-3 w-3" />
-                            Reply Re-Sync
+                            Add Client Reply
                           </button>
                           <button
                             type="button"
@@ -1418,7 +1382,7 @@ export default function App() {
                             className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                           >
                             <MessageSquareText className="h-3 w-3" />
-                            Export Questions
+                            Copy Questions / Export
                           </button>
                         </div>
                       </>
@@ -1428,11 +1392,11 @@ export default function App() {
                           <ShieldCheck className="h-4 w-4 shrink-0" />
                           <span>
                             <strong className="font-semibold">
-                              Ready for Kickoff
+                              Ready to Start — All Key Details Confirmed
                             </strong>
                             <span className="ml-1.5 text-[#334155]">
-                              Budget, Timeline, and Core Deliverables are
-                              grounded with zero conflicts.
+                              Budget, timeline, and main deliverables are backed by
+                              exact quotes.
                             </span>
                           </span>
                         </div>
@@ -1442,7 +1406,7 @@ export default function App() {
                           className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-3 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
                         >
                           <ExternalLink className="h-3 w-3" />
-                          Open Sign-Off
+                          Preview Approval Page
                         </button>
                       </>
                     )}
@@ -1547,7 +1511,7 @@ export default function App() {
                             : "text-[#64748B] hover:text-[#18181B]"
                         }`}
                       >
-                        Brief
+                        Original Brief
                       </button>
                       <button
                         type="button"
@@ -1560,7 +1524,7 @@ export default function App() {
                             : "text-[#64748B] hover:text-[#18181B]"
                         }`}
                       >
-                        v2 Updated
+                        Updated Brief
                       </button>
                       <button
                         type="button"
@@ -1573,7 +1537,7 @@ export default function App() {
                             : "text-[#64748B] hover:text-[#18181B]"
                         }`}
                       >
-                        v1 → v2 Diff
+                        What Changed
                       </button>
                     </div>
                   </div>
@@ -1594,8 +1558,8 @@ export default function App() {
                         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
                         <div>
                           <p className="text-xs font-semibold text-[#18181B]">
-                            No project scope items found in this message—all 7
-                            pillars remain To be confirmed
+                            No project details found in this message—all 7 key
+                            details still need confirmation
                           </p>
                           <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
                             Switch to{" "}
@@ -1606,7 +1570,7 @@ export default function App() {
                             >
                               Edit
                             </button>{" "}
-                            to paste project requirements, or resolve any pillar
+                            to paste project requirements, or confirm any detail
                             manually below.
                           </p>
                         </div>
@@ -1672,7 +1636,7 @@ export default function App() {
                         }`}
                       >
                         <AlertTriangle className="h-3 w-3" />
-                        Needs Clarification
+                        Needs Clearer Details
                         <span className="font-mono text-[10px] tabular-nums">
                           {unclearItems.length}
                         </span>
@@ -1690,7 +1654,7 @@ export default function App() {
                         }`}
                       >
                         <Lock className="h-3 w-3" />
-                        Open Decisions
+                        Missing Details
                         <span className="font-mono text-[10px] tabular-nums">
                           {openMissingCount}
                         </span>
@@ -1809,8 +1773,7 @@ export default function App() {
           onTrySample1={() => {
             const first = SAMPLE_PRESETS[0];
             if (first) {
-              void handleTrySamplePreset(first);
-              handleCloseTour();
+              handleSelectPreset(first);
             }
           }}
         />

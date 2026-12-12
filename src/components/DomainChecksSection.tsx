@@ -48,16 +48,16 @@ export function DomainChecksSection({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
+    <section className="overflow-hidden rounded-xl border border-[#DCE1E7] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE1E7] bg-[#F4F6F9]/80 px-4 py-3">
         <div className="flex items-center gap-2">
-          <Compass className="h-4 w-4 text-[#64748B]" />
-          <h3 className="text-sm font-semibold tracking-tight text-[#18181B]">
-            {projectType} Scope Profile Checks
+          <Compass className="h-4 w-4 text-[#334155]" />
+          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+            {projectType} Checklist
           </h3>
         </div>
-        <span className="rounded-full border border-[#E6E5E0] bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#64748B]">
-          {coveredOrResolvedCount}/{domainChecks.length} verified
+        <span className="rounded-full border border-[#DCE1E7] bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#334155]">
+          {coveredOrResolvedCount}/{domainChecks.length} checked
         </span>
       </div>
 
@@ -100,7 +100,7 @@ export function DomainChecksSection({
                       className="inline-flex items-center gap-1 rounded-md border border-[#E6E5E0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#64748B] hover:bg-[#FAF9F6] hover:text-[#18181B]"
                     >
                       <Highlighter className="h-3 w-3" />
-                      chars {item.quoteSpan.start}–{item.quoteSpan.end}
+                      Show in Message · chars {item.quoteSpan.start}–{item.quoteSpan.end}
                     </button>
                   )}
                 </div>

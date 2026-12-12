@@ -104,14 +104,14 @@ export function QuestionsPanel({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
+    <section className="overflow-hidden rounded-xl border border-[#DCE1E7] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE1E7] bg-[#F4F6F9]/80 px-4 py-3">
         <div className="flex items-center gap-2">
-          <HelpCircle className="h-4 w-4 text-[#64748B]" />
-          <h3 className="text-sm font-semibold tracking-tight text-[#18181B]">
-            Client Questions
+          <HelpCircle className="h-4 w-4 text-[#334155]" />
+          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+            Questions to Send Client
           </h3>
-          <span className="rounded-full border border-[#E6E5E0] bg-white px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#64748B]">
+          <span className="rounded-full border border-[#DCE1E7] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#334155]">
             {selectedCount}/{questions.length}
           </span>
         </div>

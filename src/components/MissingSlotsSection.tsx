@@ -29,23 +29,23 @@ export function MissingSlotsSection({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-      <div className="flex items-center justify-between border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
+    <section className="overflow-hidden rounded-xl border border-[#DCE1E7] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="flex items-center justify-between border-b border-[#DCE1E7] bg-[#F4F6F9]/80 px-4 py-3">
         <div className="flex items-center gap-2">
-          <Lock className="h-4 w-4 text-[#D97706]" />
-          <h3 className="text-sm font-semibold tracking-tight text-[#18181B]">
-            Open Decisions
+          <Lock className="h-4 w-4 text-amber-600" />
+          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+            Missing Details to Ask Client
           </h3>
         </div>
-        <span className="rounded-full border border-[#E6E5E0] bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#64748B]">
-          {unresolvedCount} open
+        <span className="rounded-full border border-[#DCE1E7] bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#334155]">
+          {unresolvedCount} missing
         </span>
       </div>
 
-      <div className="divide-y divide-[#E6E5E0]/70">
+      <div className="divide-y divide-[#DCE1E7]/70">
         {missingSlots.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs font-medium text-[#059669]">
-            All 7 mandatory core pillars are verified in the source brief.
+          <p className="px-4 py-6 text-center text-xs font-medium text-emerald-700">
+            All 7 key project details are confirmed.
           </p>
         ) : (
           missingSlots.map((item) => {
@@ -115,17 +115,17 @@ export function MissingSlotsSection({
                           handleResolve(item.slot, item.userAnswer);
                         }
                       }}
-                      placeholder={`Resolve ${item.label.toLowerCase()} with client note...`}
-                      className="flex-1 rounded-lg border border-[#CBD5E1] bg-[#FAF9F6]/60 px-3 py-1.5 text-xs text-[#18181B] placeholder:text-slate-500 focus:border-[#18181B] focus:bg-white focus:outline-none"
+                      placeholder={`Add confirmed ${item.label.toLowerCase()} note...`}
+                      className="flex-1 rounded-lg border border-[#CBD5E1] bg-[#F4F6F9]/60 px-3 py-1.5 text-xs text-[#0F172A] placeholder:text-slate-500 focus:border-[#0F172A] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
                       disabled={draftValue.trim().length === 0}
                       onClick={() => handleResolve(item.slot, item.userAnswer)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      Confirm Pillar
+                      Confirm Detail
                     </button>
                   </div>
                 )}
