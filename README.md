@@ -1,37 +1,143 @@
+<div align="center">
+
 # BriefReady
 
-A web tool that turns messy client emails, WhatsApp chats, call notes, and uploaded `.txt`/`.eml`/`.pdf` threads into a structured, quote-grounded project brief.
+### *Turn messy client messages into a clear, quote-backed project plan.*
 
-- **Live App:** https://catto-briefready.vercel.app/ (no login required)
-- **Team:** Catto
-- **Event:** CodeEncoders India 2026
+[![Live Demo](https://img.shields.io/badge/Live_Demo-catto--briefready.vercel.app-10B981?style=for-the-badge&logo=vercel&logoColor=white)](https://catto-briefready.vercel.app/)
+[![GitHub Repo](https://img.shields.io/badge/GitHub-ameyundegaonkar%2Fbriefready-0F172A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ameyundegaonkar/briefready)
+[![Stack](https://img.shields.io/badge/Stack-React_19_%7C_TypeScript_%7C_Gemini_API-2563EB?style=for-the-badge&logo=react&logoColor=white)](#tech-stack)
 
-![BriefReady Workspace](docs/screenshots/01-workspace-overview.jpg)
+**Team Catto** · Built by **Amey Anil Undegaonkar**
 
-## What it does
+</div>
 
-When clients send project requests over chat or email, details are usually scattered, vague, or missing. Standard AI summaries often guess missing deadlines or treat buzzwords like *"modern"* and *"ASAP"* as confirmed scope.
+---
 
-BriefReady separates what the client actually said from what still needs clarification:
-- **Quote verification:** Every extracted requirement and deliverable is checked character-for-character against the source text (`src/lib/verifier.ts`)—preserving UTF-8 currency symbols (`₹`, `€`, `£`, `$`), normalizing smart quotes/dashes/whitespace, and tagging exact character ranges (`chars X–Y`).
-- **7 core scope pillars + dual-tag audience detection:** Tracks Project Goal, Core Deliverables, Target Users, Timeline, Budget, Technical/Brand Constraints, and Final Approval Owner. Embedded user context (e.g., *"320 staff across Bengaluru and Hyderabad"*) dual-tags Target Users automatically, while unmentioned pillars stay locked as `To be confirmed`.
-- **Project-type scope profiles & multi-format ingestion:** Auto-detects `Website`, `Web App`, `Mobile App`, `Automation Tool`, or `General Software` (with manual override), injects tailored profile checks, and parses `.txt`, `.eml`, and `.pdf` uploads (`pdfjs-dist`) directly in the browser.
-- **Ambiguity, deliverables & conflict triage:** Flags vague phrases, unbounded scope (`"like Raft"`, `"etc."`), and contradictory deadlines or budgets—syncing downgraded deliverables as unchecked (`[ ]`) in the checklist.
-- **Client Reply Re-Sync (`v1 → v2` Delta Engine):** Paste or upload a client follow-up reply to verify answers against exact reply character offsets while keeping `v1` immutable, with a `v1 Brief` | `v2 Updated Brief` | `v1 → v2 Diff` switcher and two-way quote highlighting across both documents.
-- **Curated question builder, tone switcher & shareable sign-off links:** Toggle, reorder, edit, or add custom questions; switch follow-up messages between **Short WhatsApp Check-In** and **Formal Email**; export `.md` or print/PDF; or copy an `lz-string` URL-compressed `#signoff=` link for read-only client review with no backend database.
+## Why BriefReady?
 
-| Ambiguity & Conflict Triage | Client Handoff & Export |
-| :---: | :---: |
-| ![Ambiguity Triage](docs/screenshots/02-source-grounding-triage.jpg) | ![Export Modal](docs/screenshots/03-client-handoff-export.jpg) |
+Client discovery starts in messy places—long WhatsApp threads, forwarded emails, Slack snippets, and PDF attachments. BriefReady converts unstructured client messages into a verified project scope before work begins:
 
-## Tech stack
+- **Zero Invented Requirements:** Every confirmed detail is verified deterministically against exact character positions (`chars X–Y`) in the original message.
+- **No Hidden Ambiguity:** Unquantified terms (`"fast"`, `"scalable"`, `"responsive"`, `"ASAP"`, `"etc."`) are automatically downgraded to **Needs Clearer Details**.
+- **End-to-End Kickoff Loop:** Update briefs when clients reply (`Original Brief` → `Updated Brief` → `What Changed`), customize clarifying questions for **WhatsApp** or **Formal Email**, and share a zero-backend `#signoff=` client approval page in one click.
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons, `pdfjs-dist`, `lz-string`
-- **Backend:** Vercel Serverless Function (`api/analyze.ts`) handling model requests server-side with `429`/`503` exponential retry and fallback without exposing credentials to the browser
-- **AI & Verification:** `@google/genai` with JSON schema enforcement and automatic fallback (`gemini-3.5-flash-lite` → `gemini-2.5-flash-lite` → `gemini-3-flash-preview`), paired with a deterministic TypeScript substring/offset verifier (`src/lib/verifier.ts`) and client-side sample brief caching (`src/lib/sampleCache.ts`)
+---
 
-## Future stretch roadmap
+## Product Walkthrough & Screenshots
 
-1. **Multi-Turn Thread Timeline (`v1 → v2 → v3+`):** Track an ordered revision history across multiple client emails or Slack threads with per-revision audit snapshots.
-2. **Webhook & CRM Integrations:** One-click push of verified scope briefs and deliverables checklists into Linear, Jira, Notion, or Slack channels.
-3. **Signed PDF & E-Signature Export:** Timestamped client sign-off certificates with cryptographic digest verification over the confirmed scope payload.
+### 1. Clean Start Screen & Interactive Spotlight Tour
+Load 5 built-in client scenarios (or drop `.txt`, `.eml`, and `.pdf` files directly) with a 5-step guided Spotlight Tour for first-time visitors.
+
+![Landing Screen & Quick Tour](docs/screenshots/01-landing-tour.png)
+
+### 2. Quote-Backed Project Brief & Exact Character Spans
+Every confirmed claim maps back to its verbatim source quote (`chars X–Y`). Clicking any quote highlights the exact span inside the client's message, while missing details and vague wording trigger targeted follow-up questions.
+
+![Verified Project Brief](docs/screenshots/02-verified-brief.png)
+
+### 3. Client Reply Sync & Diff View (`Original Brief` → `Updated Brief` → `What Changed`)
+Paste a client's follow-up email or chat reply to compute a quote-backed scope delta—showing **Newly Answered**, **Updated Details** (`Before` vs. `After Reply`), and **Still Waiting on Client**.
+
+![Client Reply Diff View](docs/screenshots/03-reply-resync-diff.png)
+
+### 4. Shareable Client Approval Page (`#signoff=`)
+Generate a compressed, read-only `#signoff=` approval page in one click—complete with verified quotes, interactive review checkboxes, print-ready styling, and a timestamped approval receipt.
+
+![Client Approval Page](docs/screenshots/04-approval-page.png)
+
+---
+
+## Core Capabilities
+
+| Capability | What It Does | Implementation |
+| --- | --- | --- |
+| **Exact Quote Verification** | Maps extracted claims and deliverables to exact `[start, end]` character offsets in normalized source text; rejects ungrounded claims | `src/lib/verifier.ts` |
+| **Vague-Language & Injection Guard** | Downgrades subjective buzzwords/conflicts deterministically and strips/guards against prompt-injection instructions in client text | `src/lib/verifier.ts` + `api/analyze.ts` |
+| **Multi-Format File Ingestion** | Extracts clean text from `.txt`, `.eml` (stripping MIME headers/HTML), and multi-page `.pdf` uploads right in the browser | `src/lib/fileParsers.ts` via `pdfjs-dist` |
+| **Project-Type Scope Profiles** | Classifies briefs (`Web App`, `Website`, `Mobile App`, `Automation Tool`, `General Software`) and injects domain-specific blind-spot checks | `src/lib/projectProfiles.ts` |
+| **Client Reply Sync & Diff** | Re-runs grounded extraction on follow-up replies and computes structured `v1 → v2` deltas without mutating the original brief | `src/lib/replySync.ts` |
+| **Shareable `#signoff=` Links** | Compresses verified scope payloads into URL-hash state for instant read-only client sign-off with zero database required | `src/lib/signoffCodec.ts` via `lz-string` |
+| **Interactive Spotlight Tour** | Auto-guided 5-step DOM spotlight walkthrough with sample loading, keyboard navigation, and instant skip | `src/components/SpotlightTour.tsx` |
+
+---
+
+## System Architecture
+
+```text
++-------------------------------------------------------------------------+
+|                       BriefReady React Workspace                        |
+|  InputPane (.txt/.eml/.pdf, 5 Samples)  <-->  OutputToolbar & Brief UI  |
++-----------------------------+---------------------------+---------------+
+                              |                           ^
+                              v                           |
++-----------------------------------------+   +---------------------------+
+|    POST /api/analyze (Vercel Node)      |   |   Zero-Backend Handoff    |
+|  - Input validation & injection shield  |   |  - WhatsApp / Email tone  |
+|  - gemini-2.5-flash JSON extraction     |   |  - Markdown & PDF export  |
+|  - Rate-limit (429) backoff & fallback  |   |  - #signoff= (lz-string)  |
++-----------------------------+-----------+   +---------------------------+
+                              |                           ^
+                              v                           |
++-------------------------------------------------------------------------+
+|                Deterministic Verification Engine (src/lib/)             |
+|  1. verifier.ts        -> Exact quote offset matcher + buzzword/conflict|
+|  2. projectProfiles.ts -> Domain blind-spot checks per project type     |
+|  3. riskRadar.ts       -> Essential blocker & decision triage flags     |
+|  4. replySync.ts       -> Immutable v1 -> v2 delta computation          |
++-------------------------------------------------------------------------+
+```
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Lucide Icons
+- **AI Extraction:** `@google/genai` (`gemini-2.5-flash` with flat structured JSON schema)
+- **Document & URL Tooling:** `pdfjs-dist` (client-side PDF text extraction), `lz-string` (URL-hash `#signoff=` compression)
+- **Backend / Deployment:** Vercel Serverless Functions (`api/analyze.ts`, `@vercel/node`)
+
+---
+
+## Local Setup
+
+1. **Install dependencies:**
+
+   ```bash
+   npm install
+   ```
+
+2. **Configure environment variables:**
+
+   Create `.env.local` in the project root and add your Gemini API key:
+
+   ```bash
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+
+3. **Run locally with Vercel serverless API support:**
+
+   ```bash
+   npx vercel dev
+   ```
+
+   *(For frontend-only UI work with built-in cached samples, you can also run `npm run dev`.)*
+
+4. **Type-check and build for production:**
+
+   ```bash
+   npm run build
+   ```
+
+---
+
+## Planned Round 3 Upgrades (Next-Generation Roadmap)
+
+1. **Multi-Source Discovery Graph & Chronological Conflict Resolver:**
+   Ingest multiple discovery artifacts (Email `.eml`, WhatsApp `.txt`, call notes, and `.pdf` specs) into a unified project timeline that tracks per-source character offsets and automatically flags when newer messages override or contradict earlier scope commitments.
+
+2. **Deterministic Scope-to-Timeline Feasibility & MVP Trade-Off Simulator:**
+   Map verified deliverables into phased engineering milestones with effort-band estimates, detect mathematical mismatches between feature scope, budget, and deadlines, and recommend Phase 1 (MVP) vs. Phase 2 scope splits.
+
+3. **Bi-Directional Execution Sync & Mid-Sprint Scope-Creep Shield:**
+   Push approved deliverables directly into GitHub Issues, Linear, or Jira with embedded client-quote provenance, and compare mid-sprint client requests against the locked `#signoff=` baseline to flag out-of-scope change requests automatically.
