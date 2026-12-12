@@ -2,18 +2,22 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  GitCompareArrows,
   Lock,
-  Send,
 } from "lucide-react";
 import { Header } from "./components/Header";
 import { InputPane, type HighlightTone } from "./components/InputPane";
 import { BucketSection } from "./components/BucketSection";
 import { MissingSlotsSection } from "./components/MissingSlotsSection";
+import { DomainChecksSection } from "./components/DomainChecksSection";
 import { DeliverablesChecklist } from "./components/DeliverablesChecklist";
 import { QuestionsPanel } from "./components/QuestionsPanel";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
 import { EmptyStateBlueprint } from "./components/EmptyStateBlueprint";
 import { ExportModal } from "./components/ExportModal";
+import { ClientReplyModal } from "./components/ClientReplyModal";
+import { DiffView } from "./components/DiffView";
+import { SignOffView } from "./components/SignOffView";
 import { PrintableBrief } from "./components/PrintableBrief";
 import { ProductTour } from "./components/ProductTour";
 import {
@@ -22,15 +26,24 @@ import {
 } from "./components/ToastContainer";
 import { findQuoteSpan, verifyBrief } from "./lib/verifier";
 import { checkInputPreflight, MAX_BRIEF_CHARS } from "./lib/inputGuard";
+import { getCachedSampleExtraction } from "./lib/sampleCache";
+import { evaluateDomainChecks } from "./lib/projectProfiles";
+import { syncClientReply } from "./lib/replySync";
+import { buildQuestionsList } from "./lib/questions";
 import { getBriefReadinessMetrics } from "./lib/summaryFormatter";
+import { decodeSignOffHash, hasSignOffHash } from "./lib/signoffCodec";
 import type { SamplePreset } from "./lib/presets";
 import {
   CORE_SLOTS,
+  PROJECT_TYPES,
   REQUIREMENT_SLOTS,
+  type BriefDelta,
   type CoreSlot,
   type DeliverableItem,
+  type ProjectType,
   type QuoteSpan,
   type RawExtractionResponse,
+  type SourceOrigin,
   type VerifiedBrief,
   type VerifiedRequirement,
 } from "./types/brief";
@@ -47,10 +60,14 @@ function hasSeenTour(): boolean {
 }
 
 type FilterTab = "all" | "confirmed" | "unclear" | "missing";
+type BriefVersionView = "v1" | "v2" | "diff";
 
 interface PersistedWorkspace {
   rawText: string;
-  verifiedBrief: VerifiedBrief | null;
+  v1Brief: VerifiedBrief | null;
+  v2Brief: VerifiedBrief | null;
+  briefDelta: BriefDelta | null;
+  activeBriefView: BriefVersionView;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,7 +75,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isValidQuoteSpan(value: unknown): boolean {
-  if (value === null) return true;
+  if (value === null || value === undefined) return true;
   return (
     isRecord(value) &&
     typeof value.start === "number" &&
@@ -140,53 +157,68 @@ function isValidVerifiedBrief(value: unknown): value is VerifiedBrief {
     }
   }
 
-  if (value.customQuestions !== undefined) {
-    if (!Array.isArray(value.customQuestions)) return false;
-    for (const cq of value.customQuestions) {
-      if (
-        !isRecord(cq) ||
-        typeof cq.id !== "string" ||
-        typeof cq.question !== "string"
-      ) {
-        return false;
-      }
-    }
-  }
-
   return true;
 }
 
 function loadPersistedWorkspace(): PersistedWorkspace {
+  const empty: PersistedWorkspace = {
+    rawText: "",
+    v1Brief: null,
+    v2Brief: null,
+    briefDelta: null,
+    activeBriefView: "v1",
+  };
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return { rawText: "", verifiedBrief: null };
-    }
+    if (!raw) return empty;
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) {
       window.localStorage.removeItem(STORAGE_KEY);
-      return { rawText: "", verifiedBrief: null };
+      return empty;
     }
 
     const rawText = typeof parsed.rawText === "string" ? parsed.rawText : "";
-    let verifiedBrief: VerifiedBrief | null = null;
-    if (parsed.verifiedBrief !== null && parsed.verifiedBrief !== undefined) {
-      if (isValidVerifiedBrief(parsed.verifiedBrief)) {
-        verifiedBrief = parsed.verifiedBrief;
+
+    // Backwards-compatible migration from v1 single-brief key (`verifiedBrief`)
+    const candidateV1 = parsed.v1Brief ?? parsed.verifiedBrief;
+    let v1Brief: VerifiedBrief | null = null;
+    if (candidateV1 !== null && candidateV1 !== undefined) {
+      if (isValidVerifiedBrief(candidateV1)) {
+        v1Brief = candidateV1;
       } else {
         window.localStorage.removeItem(STORAGE_KEY);
-        return { rawText: "", verifiedBrief: null };
+        return empty;
       }
     }
 
-    return { rawText, verifiedBrief };
+    const v2Brief =
+      parsed.v2Brief && isValidVerifiedBrief(parsed.v2Brief)
+        ? parsed.v2Brief
+        : null;
+    const briefDelta =
+      isRecord(parsed.briefDelta) &&
+      typeof parsed.briefDelta.replyText === "string" &&
+      Array.isArray(parsed.briefDelta.newlyAnswered) &&
+      Array.isArray(parsed.briefDelta.updatedScope) &&
+      Array.isArray(parsed.briefDelta.stillUnanswered)
+        ? (parsed.briefDelta as unknown as BriefDelta)
+        : null;
+
+    const rawView = parsed.activeBriefView;
+    const activeBriefView: BriefVersionView =
+      (rawView === "v2" || rawView === "diff") && v2Brief && briefDelta
+        ? rawView
+        : "v1";
+
+    return { rawText, v1Brief, v2Brief, briefDelta, activeBriefView };
   } catch {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // Ignore storage cleanup errors.
     }
-    return { rawText: "", verifiedBrief: null };
+    return empty;
   }
 }
 
@@ -220,33 +252,47 @@ function buildRiskBannerText(
 }
 
 export default function App() {
+  const [currentHash, setCurrentHash] = useState<string>(
+    () => window.location.hash
+  );
   const [initial] = useState<PersistedWorkspace>(() => loadPersistedWorkspace());
   const [rawText, setRawText] = useState<string>(initial.rawText);
-  const [verifiedBrief, setVerifiedBrief] = useState<VerifiedBrief | null>(
-    initial.verifiedBrief
+  const [v1Brief, setV1Brief] = useState<VerifiedBrief | null>(initial.v1Brief);
+  const [v2Brief, setV2Brief] = useState<VerifiedBrief | null>(initial.v2Brief);
+  const [briefDelta, setBriefDelta] = useState<BriefDelta | null>(
+    initial.briefDelta
+  );
+  const [activeBriefView, setActiveBriefView] = useState<BriefVersionView>(
+    initial.activeBriefView
   );
   const [viewMode, setViewMode] = useState<"edit" | "grounding">(
-    initial.verifiedBrief ? "grounding" : "edit"
+    initial.v1Brief ? "grounding" : "edit"
   );
+  const [activeSourceOrigin, setActiveSourceOrigin] =
+    useState<SourceOrigin>("initial");
   const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
   const [activeSpan, setActiveSpan] = useState<QuoteSpan | null>(null);
   const [activeTone, setActiveTone] = useState<HighlightTone>("confirmed");
   const [activeHighlightTick, setActiveHighlightTick] = useState(0);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isSyncingReply, setIsSyncingReply] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
   const [preflightNotice, setPreflightNotice] = useState<string | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [isTourOpen, setIsTourOpen] = useState(() => !hasSeenTour());
+  const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(
+    () => !hasSignOffHash(window.location.hash) && !hasSeenTour()
+  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  const handleCloseTour = useCallback(() => {
-    setIsTourOpen(false);
-    try {
-      window.localStorage.setItem(TOUR_STORAGE_KEY, "true");
-    } catch {
-      // Ignore storage errors cleanly.
-    }
+  useEffect(() => {
+    const onHashChange = () => {
+      setCurrentHash(window.location.hash);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
   const addToast = useCallback(
@@ -264,14 +310,29 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const handleCloseTour = useCallback(() => {
+    setIsTourOpen(false);
+    try {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, "true");
+    } catch {
+      // Ignore storage errors cleanly.
+    }
+  }, []);
+
   useEffect(() => {
     try {
-      const payload: PersistedWorkspace = { rawText, verifiedBrief };
+      const payload: PersistedWorkspace = {
+        rawText,
+        v1Brief,
+        v2Brief,
+        briefDelta,
+        activeBriefView,
+      };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors cleanly.
     }
-  }, [rawText, verifiedBrief]);
+  }, [rawText, v1Brief, v2Brief, briefDelta, activeBriefView]);
 
   useEffect(() => {
     if (!focusedCardId) return;
@@ -281,9 +342,27 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [focusedCardId]);
 
+  const activeBrief: VerifiedBrief | null =
+    activeBriefView === "v1" || !v2Brief ? v1Brief : v2Brief;
+
+  const updateActiveBrief = useCallback(
+    (updater: (prev: VerifiedBrief) => VerifiedBrief) => {
+      if (activeBriefView === "v1" || !v2Brief) {
+        setV1Brief((prev) => (prev ? updater(prev) : prev));
+      } else {
+        setV2Brief((prev) => (prev ? updater(prev) : prev));
+      }
+    },
+    [activeBriefView, v2Brief]
+  );
+
   const handleSelectPreset = (preset: SamplePreset) => {
     setRawText(preset.rawText);
-    setVerifiedBrief(null);
+    setV1Brief(null);
+    setV2Brief(null);
+    setBriefDelta(null);
+    setActiveBriefView("v1");
+    setActiveSourceOrigin("initial");
     setActiveSpan(null);
     setFocusedCardId(null);
     setActiveFilter("all");
@@ -295,14 +374,20 @@ export default function App() {
 
   const handleReset = () => {
     setRawText("");
-    setVerifiedBrief(null);
+    setV1Brief(null);
+    setV2Brief(null);
+    setBriefDelta(null);
+    setActiveBriefView("v1");
+    setActiveSourceOrigin("initial");
     setActiveSpan(null);
     setFocusedCardId(null);
     setActiveFilter("all");
     setViewMode("edit");
     setError(null);
+    setReplyError(null);
     setPreflightNotice(null);
     setIsExportOpen(false);
+    setIsReplyModalOpen(false);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -324,7 +409,7 @@ export default function App() {
         addToast("Clipboard is empty", "info");
         return;
       }
-      setRawText(text);
+      setRawText(text.replace(/\r\n?/g, "\n"));
       setError(null);
       setPreflightNotice(null);
       addToast("Pasted from clipboard");
@@ -355,6 +440,22 @@ export default function App() {
       if (preflight.reason !== "empty") {
         setPreflightNotice(preflight.message);
       }
+      return;
+    }
+
+    // Use client-side sample cache when analyzing a built-in preset
+    const cachedSample = getCachedSampleExtraction(rawText);
+    if (cachedSample) {
+      const verified = verifyBrief(rawText, cachedSample);
+      setV1Brief(verified);
+      setV2Brief(null);
+      setBriefDelta(null);
+      setActiveBriefView("v1");
+      setActiveSourceOrigin("initial");
+      setActiveFilter("all");
+      setActiveSpan(null);
+      setViewMode("grounding");
+      addToast("Brief extracted & verified (cached sample)");
       return;
     }
 
@@ -394,7 +495,11 @@ export default function App() {
       }
 
       const verified = verifyBrief(rawText, payload as RawExtractionResponse);
-      setVerifiedBrief(verified);
+      setV1Brief(verified);
+      setV2Brief(null);
+      setBriefDelta(null);
+      setActiveBriefView("v1");
+      setActiveSourceOrigin("initial");
       setActiveFilter("all");
       setViewMode("grounding");
       addToast("Brief extracted & verified");
@@ -409,7 +514,84 @@ export default function App() {
     }
   };
 
-  const handleHighlight = (span: QuoteSpan, tone: HighlightTone) => {
+  const handleSubmitClientReply = async (replyText: string) => {
+    if (!v1Brief) return;
+    setReplyError(null);
+    setIsSyncingReply(true);
+
+    try {
+      const openQuestions = buildQuestionsList(v1Brief)
+        .filter((q) => q.enabled)
+        .map((q) => ({
+          slot: q.missingSlots[0] ?? "other",
+          label: q.label,
+          question: q.question,
+        }));
+      const existingConfirmed = v1Brief.requirements
+        .filter((r) => r.status === "confirmed")
+        .map((r) => ({ slot: r.slot, statement: r.statement }));
+
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawText: replyText,
+          replyContext: {
+            projectTitle: v1Brief.projectTitle,
+            projectType: v1Brief.projectType ?? "General Software",
+            openQuestions,
+            existingConfirmed,
+          },
+        }),
+      });
+
+      const contentType = response.headers.get("content-type") ?? "";
+      let payload: unknown = null;
+      if (contentType.includes("application/json")) {
+        payload = await response.json();
+      } else {
+        throw new Error(`Reply extraction failed (HTTP ${response.status}).`);
+      }
+
+      if (!response.ok) {
+        const errMessage =
+          typeof payload === "object" &&
+          payload !== null &&
+          "error" in payload &&
+          typeof (payload as { error?: unknown }).error === "string"
+            ? (payload as { error: string }).error
+            : `Reply extraction failed (HTTP ${response.status}).`;
+        throw new Error(errMessage);
+      }
+
+      const synced = syncClientReply(
+        v1Brief,
+        replyText,
+        payload as RawExtractionResponse
+      );
+      setV2Brief(synced.v2Brief);
+      setBriefDelta(synced.delta);
+      setActiveBriefView("diff");
+      setActiveSourceOrigin("reply");
+      setActiveSpan(null);
+      setViewMode("grounding");
+      setIsReplyModalOpen(false);
+      addToast("Client reply verified & v2 brief synced");
+    } catch (err) {
+      setReplyError(
+        err instanceof Error ? err.message : "Failed to verify client reply."
+      );
+    } finally {
+      setIsSyncingReply(false);
+    }
+  };
+
+  const handleHighlight = (
+    span: QuoteSpan,
+    tone: HighlightTone,
+    origin: SourceOrigin = "initial"
+  ) => {
+    setActiveSourceOrigin(origin);
     setActiveSpan(span);
     setActiveTone(tone);
     setActiveHighlightTick((prev) => prev + 1);
@@ -419,11 +601,17 @@ export default function App() {
   const handleSelectSourceQuote = (
     cardId: string,
     span: QuoteSpan,
-    tone: HighlightTone
+    tone: HighlightTone,
+    origin: SourceOrigin
   ) => {
+    setActiveSourceOrigin(origin);
     setActiveSpan(span);
     setActiveTone(tone);
     setActiveHighlightTick((prev) => prev + 1);
+
+    if (activeBriefView === "diff") {
+      setActiveBriefView("v2");
+    }
 
     if (activeFilter !== "all") {
       const targetTab: FilterTab =
@@ -439,7 +627,22 @@ export default function App() {
       if (el) {
         el.scrollIntoView({ behavior: "smooth", block: "center" });
       }
-    }, 50);
+    }, 60);
+  };
+
+  const handleChangeProjectType = (nextType: ProjectType) => {
+    updateActiveBrief((prev) => ({
+      ...prev,
+      projectType: nextType,
+      projectTypeOverridden: true,
+      domainChecks: evaluateDomainChecks(
+        prev.rawText,
+        nextType,
+        prev.requirements,
+        prev.domainChecks
+      ),
+    }));
+    addToast(`Project profile set to ${nextType}`, "info");
   };
 
   const handleUpdateRequirement = (
@@ -448,24 +651,19 @@ export default function App() {
       Pick<VerifiedRequirement, "statement" | "slot" | "clarifyingQuestion">
     >
   ) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        requirements: prev.requirements.map((req) =>
-          req.id === id ? { ...req, ...patch } : req
-        ),
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      requirements: prev.requirements.map((req) =>
+        req.id === id ? { ...req, ...patch } : req
+      ),
+    }));
   };
 
   const handleToggleRequirementStatus = (
     id: string,
     nextStatus: "confirmed" | "unclear"
   ) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-
+    updateActiveBrief((prev) => {
       const target = prev.requirements.find((r) => r.id === id);
       if (!target) return prev;
 
@@ -533,8 +731,7 @@ export default function App() {
   };
 
   const handleDeleteRequirement = (id: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
+    updateActiveBrief((prev) => {
       const target = prev.requirements.find((r) => r.id === id);
       if (
         target?.quoteSpan &&
@@ -553,71 +750,72 @@ export default function App() {
   };
 
   const handleResolveSlot = (slot: CoreSlot, answer: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        missingSlots: prev.missingSlots.map((m) =>
-          m.slot === slot
-            ? { ...m, isResolved: true, userAnswer: answer }
-            : m
-        ),
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      missingSlots: prev.missingSlots.map((m) =>
+        m.slot === slot ? { ...m, isResolved: true, userAnswer: answer } : m
+      ),
+    }));
     addToast("Pillar confirmed");
   };
 
   const handleReopenSlot = (slot: CoreSlot) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        missingSlots: prev.missingSlots.map((m) =>
-          m.slot === slot ? { ...m, isResolved: false } : m
-        ),
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      missingSlots: prev.missingSlots.map((m) =>
+        m.slot === slot ? { ...m, isResolved: false } : m
+      ),
+    }));
     addToast("Pillar reopened for review", "info");
   };
 
+  const handleResolveDomainCheck = (id: string, answer: string) => {
+    updateActiveBrief((prev) => ({
+      ...prev,
+      domainChecks: (prev.domainChecks ?? []).map((dc) =>
+        dc.id === id ? { ...dc, isResolved: true, userAnswer: answer } : dc
+      ),
+    }));
+    addToast("Profile check confirmed");
+  };
+
+  const handleReopenDomainCheck = (id: string) => {
+    updateActiveBrief((prev) => ({
+      ...prev,
+      domainChecks: (prev.domainChecks ?? []).map((dc) =>
+        dc.id === id ? { ...dc, isResolved: false } : dc
+      ),
+    }));
+  };
+
   const handleToggleDeliverable = (id: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        deliverables: prev.deliverables.map((d) =>
-          d.id === id ? { ...d, checked: !d.checked } : d
-        ),
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      deliverables: prev.deliverables.map((d) =>
+        d.id === id ? { ...d, checked: !d.checked } : d
+      ),
+    }));
   };
 
   const handleEditDeliverable = (id: string, itemText: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        deliverables: prev.deliverables.map((d) =>
-          d.id === id ? { ...d, item: itemText } : d
-        ),
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      deliverables: prev.deliverables.map((d) =>
+        d.id === id ? { ...d, item: itemText } : d
+      ),
+    }));
   };
 
   const handleDeleteDeliverable = (id: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        deliverables: prev.deliverables.filter((d) => d.id !== id),
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      deliverables: prev.deliverables.filter((d) => d.id !== id),
+    }));
     addToast("Deliverable removed", "info");
   };
 
   const handleAddDeliverable = (itemText: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
+    updateActiveBrief((prev) => {
       const span = findQuoteSpan(prev.rawText, itemText);
       const newDeliverable: DeliverableItem = {
         id: `deliv-${Date.now()}`,
@@ -629,6 +827,7 @@ export default function App() {
           ? `Quote verified · chars ${span.start}–${span.end}`
           : "Needs confirmation",
         checked: true,
+        sourceOrigin: "initial",
       };
       return {
         ...prev,
@@ -641,90 +840,152 @@ export default function App() {
   const handleUpdateQuestion = (target: {
     unclearIds: string[];
     missingSlots: CoreSlot[];
+    domainCheckId?: string;
     customId?: string;
     question: string;
   }) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
+    updateActiveBrief((prev) => ({
+      ...prev,
+      requirements: prev.requirements.map((req) =>
+        target.unclearIds.includes(req.id)
+          ? { ...req, clarifyingQuestion: target.question }
+          : req
+      ),
+      missingSlots: prev.missingSlots.map((m) =>
+        target.missingSlots.includes(m.slot)
+          ? { ...m, question: target.question }
+          : m
+      ),
+      domainChecks: (prev.domainChecks ?? []).map((dc) =>
+        dc.id === target.domainCheckId
+          ? { ...dc, question: target.question }
+          : dc
+      ),
+      customQuestions: (prev.customQuestions ?? []).map((q) =>
+        q.id === target.customId ? { ...q, question: target.question } : q
+      ),
+    }));
+  };
+
+  const handleToggleQuestion = (key: string) => {
+    updateActiveBrief((prev) => {
+      const current = prev.questionConfig ?? { disabledKeys: [], order: [] };
+      const disabledSet = new Set(current.disabledKeys);
+      if (disabledSet.has(key)) {
+        disabledSet.delete(key);
+      } else {
+        disabledSet.add(key);
+      }
       return {
         ...prev,
-        requirements: prev.requirements.map((req) =>
-          target.unclearIds.includes(req.id)
-            ? { ...req, clarifyingQuestion: target.question }
-            : req
-        ),
-        missingSlots: prev.missingSlots.map((m) =>
-          target.missingSlots.includes(m.slot)
-            ? { ...m, question: target.question }
-            : m
-        ),
-        customQuestions: (prev.customQuestions ?? []).map((q) =>
-          q.id === target.customId ? { ...q, question: target.question } : q
-        ),
+        questionConfig: {
+          ...current,
+          disabledKeys: Array.from(disabledSet),
+        },
+      };
+    });
+  };
+
+  const handleMoveQuestion = (
+    key: string,
+    direction: "up" | "down",
+    orderedKeys: string[]
+  ) => {
+    const idx = orderedKeys.indexOf(key);
+    if (idx === -1) return;
+    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= orderedKeys.length) return;
+
+    const nextOrder = [...orderedKeys];
+    [nextOrder[idx], nextOrder[swapIdx]] = [nextOrder[swapIdx], nextOrder[idx]];
+
+    updateActiveBrief((prev) => {
+      const current = prev.questionConfig ?? { disabledKeys: [], order: [] };
+      return {
+        ...prev,
+        questionConfig: {
+          ...current,
+          order: nextOrder,
+        },
       };
     });
   };
 
   const handleAddCustomQuestion = (question: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        customQuestions: [
-          ...(prev.customQuestions ?? []),
-          { id: `custom-${Date.now()}`, question },
-        ],
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      customQuestions: [
+        ...(prev.customQuestions ?? []),
+        { id: `custom-${Date.now()}`, question },
+      ],
+    }));
     addToast("Custom question added");
   };
 
   const handleDeleteCustomQuestion = (id: string) => {
-    setVerifiedBrief((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        customQuestions: (prev.customQuestions ?? []).filter(
-          (q) => q.id !== id
-        ),
-      };
-    });
+    updateActiveBrief((prev) => ({
+      ...prev,
+      customQuestions: (prev.customQuestions ?? []).filter((q) => q.id !== id),
+    }));
   };
 
-  const confirmedItems = verifiedBrief
-    ? verifiedBrief.requirements.filter((r) => r.status === "confirmed")
+  // Read-only Shareable Client Sign-Off Route
+  if (hasSignOffHash(currentHash)) {
+    const decoded = decodeSignOffHash(currentHash);
+    return (
+      <SignOffView
+        payload={decoded}
+        onExit={() => {
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${window.location.search}`
+          );
+          setCurrentHash("");
+        }}
+      />
+    );
+  }
+
+  const confirmedItems = activeBrief
+    ? activeBrief.requirements.filter((r) => r.status === "confirmed")
     : [];
-  const unclearItems = verifiedBrief
-    ? verifiedBrief.requirements.filter((r) => r.status === "unclear")
+  const unclearItems = activeBrief
+    ? activeBrief.requirements.filter((r) => r.status === "unclear")
     : [];
-  const openMissingCount = verifiedBrief
-    ? verifiedBrief.missingSlots.filter((m) => !m.isResolved).length
+  const openMissingCount = activeBrief
+    ? activeBrief.missingSlots.filter((m) => !m.isResolved).length
+    : 0;
+  const openDomainCount = activeBrief
+    ? (activeBrief.domainChecks ?? []).filter(
+        (dc) => !dc.isCovered && !dc.isResolved
+      ).length
     : 0;
 
   const isBriefReady =
-    verifiedBrief !== null &&
+    activeBrief !== null &&
     openMissingCount === 0 &&
     unclearItems.length === 0;
-  const briefMetrics = verifiedBrief
-    ? getBriefReadinessMetrics(verifiedBrief)
+  const briefMetrics = activeBrief
+    ? getBriefReadinessMetrics(activeBrief)
     : null;
 
   const confirmedTabCount =
-    confirmedItems.length + (verifiedBrief?.deliverables.length ?? 0);
+    confirmedItems.length + (activeBrief?.deliverables.length ?? 0);
   const allTabCount =
-    confirmedTabCount + unclearItems.length + openMissingCount;
+    confirmedTabCount + unclearItems.length + openMissingCount + openDomainCount;
 
   const hasZeroExtractedClaims =
-    verifiedBrief !== null &&
-    verifiedBrief.requirements.length === 0 &&
-    verifiedBrief.deliverables.length === 0;
+    activeBrief !== null &&
+    activeBrief.requirements.length === 0 &&
+    activeBrief.deliverables.length === 0;
 
   return (
     <>
       <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-slate-900 print:hidden">
         <Header
           rawText={rawText}
-          verifiedBrief={verifiedBrief}
+          verifiedBrief={activeBrief}
           isAnalyzing={isAnalyzing}
           onReset={handleReset}
           onOpenExport={() => setIsExportOpen(true)}
@@ -735,8 +996,10 @@ export default function App() {
           <div className="min-w-0 lg:col-span-5">
             <InputPane
               rawText={rawText}
-              verifiedBrief={verifiedBrief}
+              replyText={briefDelta?.replyText ?? null}
+              verifiedBrief={activeBrief}
               viewMode={viewMode}
+              activeSourceOrigin={activeSourceOrigin}
               activeSpan={activeSpan}
               activeTone={activeTone}
               activeHighlightTick={activeHighlightTick}
@@ -745,6 +1008,10 @@ export default function App() {
               preflightNotice={preflightNotice}
               onChangeRawText={handleChangeRawText}
               onChangeViewMode={setViewMode}
+              onChangeSourceOrigin={(origin) => {
+                setActiveSourceOrigin(origin);
+                setActiveSpan(null);
+              }}
               onClearHighlight={() => setActiveSpan(null)}
               onSelectSourceQuote={handleSelectSourceQuote}
               onSelectPreset={handleSelectPreset}
@@ -752,6 +1019,7 @@ export default function App() {
               onClearInput={handleClearInput}
               onTrimToLimit={handleTrimToLimit}
               onDismissPreflightNotice={() => setPreflightNotice(null)}
+              onNotify={addToast}
               onAnalyze={handleAnalyze}
             />
           </div>
@@ -759,11 +1027,11 @@ export default function App() {
           <div className="min-w-0 space-y-5 lg:col-span-7">
             {isAnalyzing ? (
               <DashboardSkeleton />
-            ) : !verifiedBrief ? (
+            ) : !activeBrief ? (
               <EmptyStateBlueprint />
             ) : (
               <>
-                {/* Dynamic Scope Risk Banner */}
+                {/* Dynamic Scope Risk Banner (Single Export CTA lives in Header) */}
                 <div
                   className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5 shadow-sm ${
                     isBriefReady
@@ -778,9 +1046,35 @@ export default function App() {
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     )}
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">
-                        {verifiedBrief.projectTitle}
-                      </h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm font-bold text-slate-900">
+                          {activeBrief.projectTitle}
+                        </h2>
+
+                        {/* Project Type Auto-Detected Badge + Override */}
+                        <label className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-800 shadow-2xs">
+                          <span className="text-indigo-500">Type:</span>
+                          <select
+                            aria-label="Project Type"
+                            value={
+                              activeBrief.projectType ?? "General Software"
+                            }
+                            onChange={(e) =>
+                              handleChangeProjectType(
+                                e.target.value as ProjectType
+                              )
+                            }
+                            className="cursor-pointer bg-transparent font-semibold text-indigo-900 focus:outline-none"
+                          >
+                            {PROJECT_TYPES.map((type) => (
+                              <option key={type} value={type}>
+                                {type}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
                       <p
                         className={`mt-0.5 text-xs font-medium ${
                           isBriefReady ? "text-emerald-800" : "text-amber-900"
@@ -791,6 +1085,7 @@ export default function App() {
                           unclearItems.length
                         )}
                       </p>
+
                       {briefMetrics && (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center rounded-md border border-slate-200/80 bg-white/90 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
@@ -809,230 +1104,342 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Client Reply (v1 -> v2) Trigger */}
                   <button
                     type="button"
-                    onClick={() => setIsExportOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
+                    onClick={() => {
+                      setReplyError(null);
+                      setIsReplyModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50"
                   >
-                    <Send className="h-3.5 w-3.5" />
-                    Export &amp; Follow-Up
+                    <GitCompareArrows className="h-3.5 w-3.5" />
+                    Paste Client Reply (v1 → v2)
                   </button>
                 </div>
 
-                {/* Zero Extractable Claims Empty-Result State */}
-                {hasZeroExtractedClaims && (
-                  <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
-                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                    <div>
-                      <p className="text-xs font-semibold text-amber-950">
-                        No project scope items found in this message—all 7
-                        pillars remain locked as To be confirmed
-                      </p>
-                      <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
-                        Switch to{" "}
-                        <button
-                          type="button"
-                          onClick={() => setViewMode("edit")}
-                          className="font-semibold underline decoration-amber-400 underline-offset-2 hover:text-amber-950"
-                        >
-                          Edit Brief Text
-                        </button>{" "}
-                        to paste project requirements, or resolve any pillar
-                        manually below.
-                      </p>
+                {/* v1 | v2 | v1 -> v2 Diff Version Switcher */}
+                {v2Brief && briefDelta && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-white px-3.5 py-2.5 shadow-2xs">
+                    <span className="text-xs font-semibold text-slate-700">
+                      Brief Version View:
+                    </span>
+                    <div
+                      role="tablist"
+                      aria-label="Brief version switcher"
+                      className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeBriefView === "v1"}
+                        onClick={() => {
+                          setActiveBriefView("v1");
+                          setActiveSourceOrigin("initial");
+                          setActiveSpan(null);
+                        }}
+                        className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                          activeBriefView === "v1"
+                            ? "bg-white text-slate-900 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        v1 Brief
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeBriefView === "v2"}
+                        onClick={() => {
+                          setActiveBriefView("v2");
+                          setActiveSpan(null);
+                        }}
+                        className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                          activeBriefView === "v2"
+                            ? "bg-white text-slate-900 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        v2 Updated Brief
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeBriefView === "diff"}
+                        onClick={() => {
+                          setActiveBriefView("diff");
+                          setActiveSourceOrigin("reply");
+                          setActiveSpan(null);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                          activeBriefView === "diff"
+                            ? "bg-indigo-600 text-white shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        <GitCompareArrows className="h-3 w-3" />
+                        v1 → v2 Diff
+                      </button>
                     </div>
                   </div>
                 )}
 
-                {/* Filter Tabs */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div
-                    role="tablist"
-                    aria-label="Filter scope sections"
-                    className="flex flex-wrap items-center gap-1.5"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === "all"}
-                      onClick={() => setActiveFilter("all")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        activeFilter === "all"
-                          ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      All
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                          activeFilter === "all"
-                            ? "bg-slate-700 text-slate-100"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {allTabCount}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === "confirmed"}
-                      onClick={() => setActiveFilter("confirmed")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        activeFilter === "confirmed"
-                          ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-emerald-200 hover:bg-emerald-50/50"
-                      }`}
-                    >
-                      <CheckCircle2
-                        className={`h-3.5 w-3.5 ${
-                          activeFilter === "confirmed"
-                            ? "text-white"
-                            : "text-emerald-600"
-                        }`}
-                      />
-                      Confirmed
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                          activeFilter === "confirmed"
-                            ? "bg-emerald-700 text-white"
-                            : "bg-emerald-50 text-emerald-700"
-                        }`}
-                      >
-                        {confirmedTabCount}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === "unclear"}
-                      onClick={() => setActiveFilter("unclear")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        activeFilter === "unclear"
-                          ? "border-amber-600 bg-amber-600 text-white shadow-sm"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-amber-200 hover:bg-amber-50/50"
-                      }`}
-                    >
-                      <AlertTriangle
-                        className={`h-3.5 w-3.5 ${
-                          activeFilter === "unclear"
-                            ? "text-white"
-                            : "text-amber-600"
-                        }`}
-                      />
-                      Unclear
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                          activeFilter === "unclear"
-                            ? "bg-amber-700 text-white"
-                            : "bg-amber-50 text-amber-800"
-                        }`}
-                      >
-                        {unclearItems.length}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFilter === "missing"}
-                      onClick={() => setActiveFilter("missing")}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        activeFilter === "missing"
-                          ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50/50"
-                      }`}
-                    >
-                      <Lock
-                        className={`h-3.5 w-3.5 ${
-                          activeFilter === "missing"
-                            ? "text-white"
-                            : "text-indigo-600"
-                        }`}
-                      />
-                      Missing Pillars
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                          activeFilter === "missing"
-                            ? "bg-indigo-700 text-white"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {openMissingCount}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Filtered Sections */}
-                {(activeFilter === "all" || activeFilter === "confirmed") && (
+                {activeBriefView === "diff" && briefDelta ? (
+                  <DiffView
+                    delta={briefDelta}
+                    onHighlightReply={(span, tone) =>
+                      handleHighlight(span, tone, "reply")
+                    }
+                  />
+                ) : (
                   <>
-                    <BucketSection
-                      variant="confirmed"
-                      items={confirmedItems}
-                      activeSpan={activeSpan}
-                      focusedCardId={focusedCardId}
-                      onHighlight={handleHighlight}
-                      onUpdate={handleUpdateRequirement}
-                      onToggleStatus={handleToggleRequirementStatus}
-                      onDelete={handleDeleteRequirement}
-                    />
+                    {/* Zero Extractable Claims Empty-Result State */}
+                    {hasZeroExtractedClaims && (
+                      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
+                        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                        <div>
+                          <p className="text-xs font-semibold text-amber-950">
+                            No project scope items found in this message—all 7
+                            pillars remain locked as To be confirmed
+                          </p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+                            Switch to{" "}
+                            <button
+                              type="button"
+                              onClick={() => setViewMode("edit")}
+                              className="font-semibold underline decoration-amber-400 underline-offset-2 hover:text-amber-950"
+                            >
+                              Edit Brief Text
+                            </button>{" "}
+                            to paste project requirements, or resolve any pillar
+                            manually below.
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
-                    <DeliverablesChecklist
-                      deliverables={verifiedBrief.deliverables}
-                      activeSpan={activeSpan}
-                      focusedCardId={focusedCardId}
-                      onHighlight={handleHighlight}
-                      onToggleCheck={handleToggleDeliverable}
-                      onEdit={handleEditDeliverable}
-                      onDelete={handleDeleteDeliverable}
-                      onAdd={handleAddDeliverable}
-                    />
+                    {/* Filter Tabs */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div
+                        role="tablist"
+                        aria-label="Filter scope sections"
+                        className="flex flex-wrap items-center gap-1.5"
+                      >
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activeFilter === "all"}
+                          onClick={() => setActiveFilter("all")}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            activeFilter === "all"
+                              ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          All
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                              activeFilter === "all"
+                                ? "bg-slate-700 text-slate-100"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {allTabCount}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activeFilter === "confirmed"}
+                          onClick={() => setActiveFilter("confirmed")}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            activeFilter === "confirmed"
+                              ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-emerald-200 hover:bg-emerald-50/50"
+                          }`}
+                        >
+                          <CheckCircle2
+                            className={`h-3.5 w-3.5 ${
+                              activeFilter === "confirmed"
+                                ? "text-white"
+                                : "text-emerald-600"
+                            }`}
+                          />
+                          Confirmed
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                              activeFilter === "confirmed"
+                                ? "bg-emerald-700 text-white"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {confirmedTabCount}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activeFilter === "unclear"}
+                          onClick={() => setActiveFilter("unclear")}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            activeFilter === "unclear"
+                              ? "border-amber-600 bg-amber-600 text-white shadow-sm"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-amber-200 hover:bg-amber-50/50"
+                          }`}
+                        >
+                          <AlertTriangle
+                            className={`h-3.5 w-3.5 ${
+                              activeFilter === "unclear"
+                                ? "text-white"
+                                : "text-amber-600"
+                            }`}
+                          />
+                          Unclear
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                              activeFilter === "unclear"
+                                ? "bg-amber-700 text-white"
+                                : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {unclearItems.length}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activeFilter === "missing"}
+                          onClick={() => setActiveFilter("missing")}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            activeFilter === "missing"
+                              ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50/50"
+                          }`}
+                        >
+                          <Lock
+                            className={`h-3.5 w-3.5 ${
+                              activeFilter === "missing"
+                                ? "text-white"
+                                : "text-indigo-600"
+                            }`}
+                          />
+                          Missing Pillars
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                              activeFilter === "missing"
+                                ? "bg-indigo-700 text-white"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {openMissingCount}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Filtered Sections */}
+                    {(activeFilter === "all" ||
+                      activeFilter === "confirmed") && (
+                      <>
+                        <BucketSection
+                          variant="confirmed"
+                          items={confirmedItems}
+                          activeSpan={activeSpan}
+                          activeSourceOrigin={activeSourceOrigin}
+                          focusedCardId={focusedCardId}
+                          onHighlight={handleHighlight}
+                          onUpdate={handleUpdateRequirement}
+                          onToggleStatus={handleToggleRequirementStatus}
+                          onDelete={handleDeleteRequirement}
+                        />
+
+                        <DeliverablesChecklist
+                          deliverables={activeBrief.deliverables}
+                          activeSpan={activeSpan}
+                          activeSourceOrigin={activeSourceOrigin}
+                          focusedCardId={focusedCardId}
+                          onHighlight={handleHighlight}
+                          onToggleCheck={handleToggleDeliverable}
+                          onEdit={handleEditDeliverable}
+                          onDelete={handleDeleteDeliverable}
+                          onAdd={handleAddDeliverable}
+                        />
+                      </>
+                    )}
+
+                    {(activeFilter === "all" || activeFilter === "unclear") && (
+                      <BucketSection
+                        variant="unclear"
+                        items={unclearItems}
+                        activeSpan={activeSpan}
+                        activeSourceOrigin={activeSourceOrigin}
+                        focusedCardId={focusedCardId}
+                        onHighlight={handleHighlight}
+                        onUpdate={handleUpdateRequirement}
+                        onToggleStatus={handleToggleRequirementStatus}
+                        onDelete={handleDeleteRequirement}
+                      />
+                    )}
+
+                    {(activeFilter === "all" || activeFilter === "missing") && (
+                      <>
+                        <MissingSlotsSection
+                          missingSlots={activeBrief.missingSlots}
+                          onResolveSlot={handleResolveSlot}
+                          onReopenSlot={handleReopenSlot}
+                        />
+
+                        {(activeBrief.domainChecks ?? []).length > 0 && (
+                          <DomainChecksSection
+                            projectType={
+                              activeBrief.projectType ?? "General Software"
+                            }
+                            domainChecks={activeBrief.domainChecks ?? []}
+                            onHighlight={handleHighlight}
+                            onResolveCheck={handleResolveDomainCheck}
+                            onReopenCheck={handleReopenDomainCheck}
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {(activeFilter === "all" || activeFilter === "unclear") && (
+                      <QuestionsPanel
+                        brief={activeBrief}
+                        onUpdateQuestion={handleUpdateQuestion}
+                        onToggleQuestion={handleToggleQuestion}
+                        onMoveQuestion={handleMoveQuestion}
+                        onAddCustomQuestion={handleAddCustomQuestion}
+                        onDeleteCustomQuestion={handleDeleteCustomQuestion}
+                      />
+                    )}
                   </>
-                )}
-
-                {(activeFilter === "all" || activeFilter === "unclear") && (
-                  <BucketSection
-                    variant="unclear"
-                    items={unclearItems}
-                    activeSpan={activeSpan}
-                    focusedCardId={focusedCardId}
-                    onHighlight={handleHighlight}
-                    onUpdate={handleUpdateRequirement}
-                    onToggleStatus={handleToggleRequirementStatus}
-                    onDelete={handleDeleteRequirement}
-                  />
-                )}
-
-                {(activeFilter === "all" || activeFilter === "missing") && (
-                  <MissingSlotsSection
-                    missingSlots={verifiedBrief.missingSlots}
-                    onResolveSlot={handleResolveSlot}
-                    onReopenSlot={handleReopenSlot}
-                  />
-                )}
-
-                {(activeFilter === "all" || activeFilter === "unclear") && (
-                  <QuestionsPanel
-                    brief={verifiedBrief}
-                    onUpdateQuestion={handleUpdateQuestion}
-                    onAddCustomQuestion={handleAddCustomQuestion}
-                    onDeleteCustomQuestion={handleDeleteCustomQuestion}
-                  />
                 )}
               </>
             )}
           </div>
         </main>
 
-        {verifiedBrief && (
+        {activeBrief && (
           <ExportModal
             isOpen={isExportOpen}
-            brief={verifiedBrief}
+            brief={activeBrief}
             onClose={() => setIsExportOpen(false)}
             onNotify={addToast}
+          />
+        )}
+
+        {v1Brief && (
+          <ClientReplyModal
+            isOpen={isReplyModalOpen}
+            projectTitle={v1Brief.projectTitle}
+            isSyncing={isSyncingReply}
+            error={replyError}
+            onClose={() => setIsReplyModalOpen(false)}
+            onSubmitReply={handleSubmitClientReply}
           />
         )}
 
@@ -1042,9 +1449,9 @@ export default function App() {
       </div>
 
       {/* Dedicated clean print layout for window.print() */}
-      {verifiedBrief && (
+      {activeBrief && (
         <div className="hidden print:block">
-          <PrintableBrief brief={verifiedBrief} />
+          <PrintableBrief brief={activeBrief} />
         </div>
       )}
     </>

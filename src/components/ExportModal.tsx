@@ -3,17 +3,23 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   FileText,
+  Link2,
+  Mail,
+  MessageCircle,
   MessageSquareText,
   Printer,
   X,
 } from "lucide-react";
-import type { VerifiedBrief } from "../types/brief";
+import type { FollowUpTone, VerifiedBrief } from "../types/brief";
 import {
   formatClientFollowUpMessage,
   formatClientSummary,
   getBriefReadinessMetrics,
 } from "../lib/summaryFormatter";
+import { getSelectedQuestions } from "../lib/questions";
+import { buildSignOffUrl, encodeSignOffHash } from "../lib/signoffCodec";
 import { PrintableBrief } from "./PrintableBrief";
 
 type ExportTab = "markdown" | "followup" | "print";
@@ -61,7 +67,8 @@ export function ExportModal({
   onNotify,
 }: ExportModalProps) {
   const [activeTab, setActiveTab] = useState<ExportTab>("markdown");
-  const [copiedTab, setCopiedTab] = useState<ExportTab | null>(null);
+  const [followUpTone, setFollowUpTone] = useState<FollowUpTone>("whatsapp");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -77,22 +84,27 @@ export function ExportModal({
   if (!isOpen) return null;
 
   const markdownContent = formatClientSummary(brief);
-  const followUpContent = formatClientFollowUpMessage(brief);
+  const followUpContent = formatClientFollowUpMessage(brief, followUpTone);
   const metrics = getBriefReadinessMetrics(brief);
+  const selectedQuestionsCount = getSelectedQuestions(brief).length;
 
-  const handleCopy = async (content: string, tab: ExportTab) => {
+  const handleCopy = async (
+    content: string,
+    key: string,
+    toastMsg = "Copied to clipboard"
+  ) => {
     const ok = await copyText(content);
     if (ok) {
-      setCopiedTab(tab);
-      onNotify("Copied to clipboard");
-      window.setTimeout(() => setCopiedTab(null), 1800);
+      setCopiedKey(key);
+      onNotify(toastMsg);
+      window.setTimeout(() => setCopiedKey(null), 1800);
     } else {
       onNotify("Unable to access clipboard", "error");
     }
   };
 
-  const handleDownloadMarkdown = () => {
-    const blob = new Blob([markdownContent], {
+  const handleDownloadMarkdown = (content = markdownContent) => {
+    const blob = new Blob([content], {
       type: "text/markdown;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
@@ -104,6 +116,17 @@ export function ExportModal({
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     onNotify("Brief downloaded");
+  };
+
+  const handleCopySignOffLink = async () => {
+    const url = buildSignOffUrl(brief);
+    await handleCopy(url, "signoff-link", "Shareable sign-off link copied");
+  };
+
+  const handleOpenSignOffPreview = () => {
+    const hash = encodeSignOffHash(brief);
+    onClose();
+    window.location.hash = hash;
   };
 
   const handlePrint = () => {
@@ -131,8 +154,8 @@ export function ExportModal({
               Export &amp; Client Follow-Up
             </h2>
             <p className="text-xs text-slate-500">
-              Share a quote-grounded brief, send open clarifying questions, or
-              print for sign-off.
+              Share a quote-grounded brief, send curated questions, or copy a
+              zero-backend client sign-off link.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
@@ -144,6 +167,11 @@ export function ExportModal({
                 {metrics.verifiedQuotesCount} verified{" "}
                 {metrics.verifiedQuotesCount === 1 ? "quote" : "quotes"}
               </span>
+              {brief.projectType && (
+                <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-800">
+                  {brief.projectType}
+                </span>
+              )}
             </div>
           </div>
           <button
@@ -154,6 +182,41 @@ export function ExportModal({
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* Shareable Sign-Off Link Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-indigo-50/40 px-5 py-2.5">
+          <span className="text-xs font-medium text-slate-700">
+            Zero-backend client review link (compressed via{" "}
+            <code className="font-mono text-[11px]">lz-string</code>):
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenSignOffPreview}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
+              Open Sign-Off View
+            </button>
+            <button
+              type="button"
+              onClick={handleCopySignOffLink}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500"
+            >
+              {copiedKey === "signoff-link" ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Link Copied!
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3.5 w-3.5" />
+                  Copy Shareable Sign-Off Link
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Modal Tabs */}
@@ -218,9 +281,40 @@ export function ExportModal({
 
           {activeTab === "followup" && (
             <div className="space-y-3">
-              <p className="text-xs text-slate-500">
-                Ready to paste directly into WhatsApp, Slack, or Gmail:
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setFollowUpTone("whatsapp")}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      followUpTone === "whatsapp"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                    Short WhatsApp Check-In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFollowUpTone("formal_email")}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      followUpTone === "formal_email"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Mail className="h-3.5 w-3.5 text-indigo-600" />
+                    Formal Email
+                  </button>
+                </div>
+
+                <span className="font-mono text-[11px] text-slate-500">
+                  Using {selectedQuestionsCount} curated{" "}
+                  {selectedQuestionsCount === 1 ? "question" : "questions"}
+                </span>
+              </div>
+
               <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50 p-4 font-sans text-xs leading-relaxed text-slate-800">
                 {followUpContent}
               </pre>
@@ -252,7 +346,7 @@ export function ExportModal({
                   onClick={() => handleCopy(markdownContent, "markdown")}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                 >
-                  {copiedTab === "markdown" ? (
+                  {copiedKey === "markdown" ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-emerald-600" />
                       Copied!
@@ -266,7 +360,7 @@ export function ExportModal({
                 </button>
                 <button
                   type="button"
-                  onClick={handleDownloadMarkdown}
+                  onClick={() => handleDownloadMarkdown(markdownContent)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -276,23 +370,33 @@ export function ExportModal({
             )}
 
             {activeTab === "followup" && (
-              <button
-                type="button"
-                onClick={() => handleCopy(followUpContent, "followup")}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500"
-              >
-                {copiedTab === "followup" ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy Message
-                  </>
-                )}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadMarkdown(markdownContent)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download .md
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(followUpContent, "followup")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500"
+                >
+                  {copiedKey === "followup" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Message
+                    </>
+                  )}
+                </button>
+              </>
             )}
 
             {activeTab === "print" && (

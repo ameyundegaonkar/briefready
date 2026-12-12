@@ -1,121 +1,43 @@
 import { useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
+  CheckSquare,
   HelpCircle,
   Pencil,
   Plus,
+  Square,
   Trash2,
   X,
 } from "lucide-react";
-import {
-  CORE_SLOT_LABELS,
-  type CoreSlot,
-  type RequirementSlot,
-  type VerifiedBrief,
-} from "../types/brief";
-
-interface AggregatedQuestion {
-  key: string;
-  label: string;
-  question: string;
-  unclearIds: string[];
-  missingSlots: CoreSlot[];
-  customId?: string;
-}
+import { buildQuestionsList, type ManagedQuestion } from "../lib/questions";
+import type { CoreSlot, VerifiedBrief } from "../types/brief";
 
 interface QuestionsPanelProps {
   brief: VerifiedBrief;
   onUpdateQuestion: (target: {
     unclearIds: string[];
     missingSlots: CoreSlot[];
+    domainCheckId?: string;
     customId?: string;
     question: string;
   }) => void;
+  onToggleQuestion: (key: string) => void;
+  onMoveQuestion: (
+    key: string,
+    direction: "up" | "down",
+    orderedKeys: string[]
+  ) => void;
   onAddCustomQuestion: (question: string) => void;
   onDeleteCustomQuestion: (id: string) => void;
-}
-
-function getSlotLabel(slot: RequirementSlot): string {
-  return slot === "other" ? "Additional Scope" : CORE_SLOT_LABELS[slot];
-}
-
-function aggregateOpenQuestions(brief: VerifiedBrief): AggregatedQuestion[] {
-  const result: AggregatedQuestion[] = [];
-  const byNormalizedText = new Map<string, AggregatedQuestion>();
-
-  const addQuestion = (
-    rawQuestion: string,
-    label: string,
-    source:
-      | { kind: "unclear"; id: string }
-      | { kind: "missing"; slot: CoreSlot }
-      | { kind: "custom"; id: string }
-  ) => {
-    const trimmed = rawQuestion.trim();
-    if (!trimmed) return;
-    const norm = trimmed.toLowerCase();
-
-    const existing = byNormalizedText.get(norm);
-    if (existing && source.kind !== "custom") {
-      if (source.kind === "unclear") {
-        existing.unclearIds.push(source.id);
-      } else if (source.kind === "missing") {
-        existing.missingSlots.push(source.slot);
-      }
-      return;
-    }
-
-    const entry: AggregatedQuestion = {
-      key:
-        source.kind === "unclear"
-          ? `unclear-${source.id}`
-          : source.kind === "missing"
-            ? `missing-${source.slot}`
-            : `custom-${source.id}`,
-      label,
-      question: trimmed,
-      unclearIds: source.kind === "unclear" ? [source.id] : [],
-      missingSlots: source.kind === "missing" ? [source.slot] : [],
-      customId: source.kind === "custom" ? source.id : undefined,
-    };
-
-    if (source.kind !== "custom") {
-      byNormalizedText.set(norm, entry);
-    }
-    result.push(entry);
-  };
-
-  for (const req of brief.requirements) {
-    if (req.status === "unclear") {
-      addQuestion(req.clarifyingQuestion, getSlotLabel(req.slot), {
-        kind: "unclear",
-        id: req.id,
-      });
-    }
-  }
-
-  for (const missing of brief.missingSlots) {
-    if (!missing.isResolved) {
-      addQuestion(missing.question, missing.label, {
-        kind: "missing",
-        slot: missing.slot,
-      });
-    }
-  }
-
-  for (const custom of brief.customQuestions ?? []) {
-    addQuestion(custom.question, "Custom Question", {
-      kind: "custom",
-      id: custom.id,
-    });
-  }
-
-  return result;
 }
 
 export function QuestionsPanel({
   brief,
   onUpdateQuestion,
+  onToggleQuestion,
+  onMoveQuestion,
   onAddCustomQuestion,
   onDeleteCustomQuestion,
 }: QuestionsPanelProps) {
@@ -123,19 +45,22 @@ export function QuestionsPanel({
   const [draftQuestion, setDraftQuestion] = useState("");
   const [newQuestion, setNewQuestion] = useState("");
 
-  const questions = aggregateOpenQuestions(brief);
+  const questions = buildQuestionsList(brief);
+  const orderedKeys = questions.map((q) => q.key);
+  const selectedCount = questions.filter((q) => q.enabled).length;
 
-  const startEdit = (item: AggregatedQuestion) => {
+  const startEdit = (item: ManagedQuestion) => {
     setEditingKey(item.key);
     setDraftQuestion(item.question);
   };
 
-  const saveEdit = (item: AggregatedQuestion) => {
+  const saveEdit = (item: ManagedQuestion) => {
     const trimmed = draftQuestion.trim();
     if (!trimmed) return;
     onUpdateQuestion({
       unclearIds: item.unclearIds,
       missingSlots: item.missingSlots,
+      domainCheckId: item.domainCheckId,
       customId: item.customId,
       question: trimmed,
     });
@@ -150,16 +75,16 @@ export function QuestionsPanel({
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
         <div className="flex items-center gap-2">
           <HelpCircle className="h-4 w-4 text-slate-600" />
           <h3 className="text-sm font-semibold text-slate-900">
             Questions for the Client
           </h3>
         </div>
-        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-800">
-          {questions.length}
+        <span className="rounded-full bg-slate-200 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
+          {selectedCount}/{questions.length} selected
         </span>
       </div>
 
@@ -173,9 +98,31 @@ export function QuestionsPanel({
             const isEditing = editingKey === item.key;
 
             return (
-              <div key={item.key} className="p-3.5 hover:bg-slate-50/60">
+              <div
+                key={item.key}
+                className={`p-3.5 transition-colors ${
+                  item.enabled ? "hover:bg-slate-50/60" : "bg-slate-50/70 opacity-65"
+                }`}
+              >
                 <div className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold text-white">
+                  <button
+                    type="button"
+                    onClick={() => onToggleQuestion(item.key)}
+                    aria-label={
+                      item.enabled
+                        ? "Exclude question from client export"
+                        : "Include question in client export"
+                    }
+                    className="mt-0.5 shrink-0 text-slate-500 hover:text-indigo-600"
+                  >
+                    {item.enabled ? (
+                      <CheckSquare className="h-4 w-4 text-indigo-600" />
+                    ) : (
+                      <Square className="h-4 w-4 text-slate-400" />
+                    )}
+                  </button>
+
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 font-mono text-[11px] font-semibold text-white">
                     {idx + 1}
                   </span>
 
@@ -190,7 +137,7 @@ export function QuestionsPanel({
                           rows={2}
                           value={draftQuestion}
                           onChange={(e) => setDraftQuestion(e.target.value)}
-                          className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-500 focus:outline-none"
+                          className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
                         />
                         <div className="flex items-center gap-1.5">
                           <button
@@ -213,17 +160,45 @@ export function QuestionsPanel({
                       </div>
                     ) : (
                       <>
-                        <p className="mt-1 text-xs leading-relaxed text-slate-800">
+                        <p
+                          className={`mt-1 text-xs leading-relaxed ${
+                            item.enabled
+                              ? "text-slate-800"
+                              : "text-slate-500 line-through"
+                          }`}
+                        >
                           {item.question}
                         </p>
-                        <div className="mt-2 flex items-center gap-1.5">
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() =>
+                              onMoveQuestion(item.key, "up", orderedKeys)
+                            }
+                            aria-label="Move question up"
+                            className="inline-flex items-center rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === questions.length - 1}
+                            onClick={() =>
+                              onMoveQuestion(item.key, "down", orderedKeys)
+                            }
+                            aria-label="Move question down"
+                            className="inline-flex items-center rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => startEdit(item)}
                             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <Pencil className="h-3 w-3" />
-                            Inline Edit
+                            Edit
                           </button>
                           {item.customId && (
                             <button
@@ -261,7 +236,7 @@ export function QuestionsPanel({
               }
             }}
             placeholder="Add a custom follow-up question for the client..."
-            className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+            className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
           />
           <button
             type="button"

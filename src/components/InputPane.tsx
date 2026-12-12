@@ -7,6 +7,7 @@ import {
   ClipboardPaste,
   Eraser,
   FileText,
+  FileUp,
   Highlighter,
   Info,
   Loader2,
@@ -14,11 +15,13 @@ import {
   ScanSearch,
   Scissors,
   Sparkles,
+  Upload,
   X,
 } from "lucide-react";
+import { normalizeLineEndings, parseBriefFile } from "../lib/fileParsers";
 import { MAX_BRIEF_CHARS } from "../lib/inputGuard";
 import { SAMPLE_PRESETS, type SamplePreset } from "../lib/presets";
-import type { QuoteSpan, VerifiedBrief } from "../types/brief";
+import type { QuoteSpan, SourceOrigin, VerifiedBrief } from "../types/brief";
 
 export const MAX_INPUT_CHARS = MAX_BRIEF_CHARS;
 
@@ -40,8 +43,10 @@ interface TextSegment {
 
 interface InputPaneProps {
   rawText: string;
+  replyText: string | null;
   verifiedBrief: VerifiedBrief | null;
   viewMode: "edit" | "grounding";
+  activeSourceOrigin: SourceOrigin;
   activeSpan: QuoteSpan | null;
   activeTone: HighlightTone;
   activeHighlightTick: number;
@@ -50,17 +55,20 @@ interface InputPaneProps {
   preflightNotice: string | null;
   onChangeRawText: (value: string) => void;
   onChangeViewMode: (mode: "edit" | "grounding") => void;
+  onChangeSourceOrigin: (origin: SourceOrigin) => void;
   onClearHighlight: () => void;
   onSelectSourceQuote: (
     cardId: string,
     span: QuoteSpan,
-    tone: HighlightTone
+    tone: HighlightTone,
+    origin: SourceOrigin
   ) => void;
   onSelectPreset: (preset: SamplePreset) => void;
   onPasteFromClipboard: () => void;
   onClearInput: () => void;
   onTrimToLimit: () => void;
   onDismissPreflightNotice: () => void;
+  onNotify: (message: string, tone?: "success" | "info" | "error") => void;
   onAnalyze: () => void;
 }
 
@@ -124,8 +132,10 @@ function buildSourceSegments(
 
 export function InputPane({
   rawText,
+  replyText,
   verifiedBrief,
   viewMode,
+  activeSourceOrigin,
   activeSpan,
   activeTone,
   activeHighlightTick,
@@ -134,6 +144,7 @@ export function InputPane({
   preflightNotice,
   onChangeRawText,
   onChangeViewMode,
+  onChangeSourceOrigin,
   onClearHighlight,
   onSelectSourceQuote,
   onSelectPreset,
@@ -141,14 +152,21 @@ export function InputPane({
   onClearInput,
   onTrimToLimit,
   onDismissPreflightNotice,
+  onNotify,
   onAnalyze,
 }: InputPaneProps) {
   const activeMarkRef = useRef<HTMLElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sampleMenuRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const focusTextareaOnEditRef = useRef(false);
+
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [isSampleMenuOpen, setIsSampleMenuOpen] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [isParsingFile, setIsParsingFile] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSampleMenuOpen) return;
@@ -180,7 +198,7 @@ export function InputPane({
         block: "center",
       });
     }
-  }, [viewMode, activeSpan, activeHighlightTick]);
+  }, [viewMode, activeSpan, activeHighlightTick, activeSourceOrigin]);
 
   useEffect(() => {
     if (viewMode === "edit" && focusTextareaOnEditRef.current) {
@@ -200,15 +218,39 @@ export function InputPane({
     onChangeViewMode("edit");
   };
 
+  const handleFileUpload = async (file: File) => {
+    setFileError(null);
+    setIsParsingFile(true);
+    try {
+      const parsed = await parseBriefFile(file);
+      onChangeRawText(parsed.text);
+      onChangeViewMode("edit");
+      setUploadedFileName(parsed.fileName);
+      onNotify(`Loaded ${parsed.fileName} (${parsed.fileType.toUpperCase()})`);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Unable to read uploaded file.";
+      setFileError(msg);
+    } finally {
+      setIsParsingFile(false);
+    }
+  };
+
   const charCount = rawText.length;
   const wordCount = rawText.trim() ? rawText.trim().split(/\s+/).length : 0;
   const isOverLimit = charCount > MAX_INPUT_CHARS;
   const isEmpty = rawText.trim().length === 0;
-  const canAnalyze = !isAnalyzing && !isEmpty && !isOverLimit;
+  const canAnalyze = !isAnalyzing && !isParsingFile && !isEmpty && !isOverLimit;
 
-  const sourceText = verifiedBrief?.rawText ?? rawText;
+  const isViewingReply =
+    activeSourceOrigin === "reply" && replyText !== null && replyText.length > 0;
+  const sourceText = isViewingReply
+    ? replyText
+    : (verifiedBrief?.rawText ?? rawText);
   const isSourceStale =
-    verifiedBrief !== null && rawText !== verifiedBrief.rawText;
+    !isViewingReply &&
+    verifiedBrief !== null &&
+    rawText !== verifiedBrief.rawText;
 
   const hasValidSpan =
     activeSpan !== null &&
@@ -218,10 +260,12 @@ export function InputPane({
 
   const groundedItems = useMemo<GroundedSpanItem[]>(() => {
     if (!verifiedBrief) return [];
-    const len = verifiedBrief.rawText.length;
+    const len = sourceText.length;
     const list: GroundedSpanItem[] = [];
 
     for (const req of verifiedBrief.requirements) {
+      const reqOrigin: SourceOrigin = req.sourceOrigin ?? "initial";
+      if (reqOrigin !== activeSourceOrigin) continue;
       if (
         req.quoteSpan &&
         req.quoteSpan.start >= 0 &&
@@ -238,6 +282,8 @@ export function InputPane({
     }
 
     for (const deliv of verifiedBrief.deliverables) {
+      const delivOrigin: SourceOrigin = deliv.sourceOrigin ?? "initial";
+      if (delivOrigin !== activeSourceOrigin) continue;
       if (
         deliv.quoteSpan &&
         deliv.quoteSpan.start >= 0 &&
@@ -247,14 +293,14 @@ export function InputPane({
         list.push({
           cardId: `deliv-${deliv.id}`,
           span: deliv.quoteSpan,
-          tone: "confirmed",
+          tone: deliv.isQuoteVerified ? "confirmed" : "unclear",
           label: deliv.item,
         });
       }
     }
 
     return list;
-  }, [verifiedBrief]);
+  }, [verifiedBrief, sourceText, activeSourceOrigin]);
 
   const verifiedQuotesCount = useMemo(() => {
     if (!verifiedBrief) return 0;
@@ -335,15 +381,17 @@ export function InputPane({
       {/* Document Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/70 px-4 py-2">
         <span className="text-[11px] font-medium text-slate-500">
-          {isEmpty
-            ? "Paste raw client messages or pick a starter card below"
-            : "Client source text ready for extraction"}
+          {uploadedFileName
+            ? `Loaded: ${uploadedFileName}`
+            : isEmpty
+              ? "Paste text, drop .txt/.eml/.pdf, or pick a starter card"
+              : "Client source text ready for extraction"}
         </span>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            disabled={isAnalyzing}
+            disabled={isAnalyzing || isParsingFile}
             onClick={onPasteFromClipboard}
             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
           >
@@ -353,7 +401,11 @@ export function InputPane({
           <button
             type="button"
             disabled={isAnalyzing || rawText.length === 0}
-            onClick={onClearInput}
+            onClick={() => {
+              setUploadedFileName(null);
+              setFileError(null);
+              onClearInput();
+            }}
             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
           >
             <Eraser className="h-3 w-3" />
@@ -388,6 +440,8 @@ export function InputPane({
                         type="button"
                         role="menuitem"
                         onClick={() => {
+                          setUploadedFileName(null);
+                          setFileError(null);
                           onSelectPreset(preset);
                           setIsSampleMenuOpen(false);
                         }}
@@ -426,13 +480,13 @@ export function InputPane({
         </div>
       )}
 
-      {error && (
+      {(error || fileError) && (
         <div
           role="alert"
           className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-          <span>{error}</span>
+          <span>{fileError ?? error}</span>
         </div>
       )}
 
@@ -457,9 +511,100 @@ export function InputPane({
       )}
 
       {/* Document Surface */}
-      <div className="flex flex-1 flex-col overflow-hidden p-4">
+      <div className="flex flex-1 flex-col gap-2.5 overflow-hidden p-4">
+        {/* Multi-Format File Dropzone (Edit Mode) */}
+        {viewMode === "edit" && (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingOver(true);
+            }}
+            onDragLeave={() => setIsDraggingOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingOver(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void handleFileUpload(file);
+            }}
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-3 py-2 text-xs transition-colors ${
+              isDraggingOver
+                ? "border-indigo-500 bg-indigo-50/70"
+                : "border-slate-300 bg-slate-50/60 hover:border-slate-400"
+            }`}
+          >
+            <div className="flex items-center gap-2 text-[11px] text-slate-600">
+              {isParsingFile ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+              ) : (
+                <FileUp className="h-3.5 w-3.5 text-indigo-600" />
+              )}
+              <span>
+                {isParsingFile
+                  ? "Extracting text from file..."
+                  : "Drop .txt, .eml, or .pdf brief here"}
+              </span>
+            </div>
+
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".txt,.eml,.pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleFileUpload(file);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                disabled={isAnalyzing || isParsingFile}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                <Upload className="h-3 w-3 text-indigo-600" />
+                Upload File
+              </button>
+            </div>
+          </div>
+        )}
+
         {viewMode === "grounding" && verifiedBrief ? (
           <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+            {/* Source Document Switcher when Client Reply exists */}
+            {replyText !== null && (
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+                <span className="text-[11px] font-medium text-slate-500">
+                  Source Document:
+                </span>
+                <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onChangeSourceOrigin("initial")}
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                      activeSourceOrigin === "initial"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Original Brief
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeSourceOrigin("reply")}
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                      activeSourceOrigin === "reply"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Client Reply (v2)
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Dismissible subtle Source Grounding notice */}
             {!noticeDismissed && (
               <div className="flex items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/60 px-3 py-1.5 text-[11px] text-indigo-900">
@@ -535,7 +680,7 @@ export function InputPane({
             <div
               onDoubleClick={handleDoubleClickToEdit}
               title="Double-click anywhere to return to Edit Brief Text"
-              className="min-h-[320px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed text-slate-800 lg:min-h-0"
+              className="min-h-[300px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed text-slate-800 lg:min-h-0"
             >
               {segments.map((seg) => {
                 const slice = sourceText.slice(seg.start, seg.end);
@@ -561,7 +706,8 @@ export function InputPane({
                           onSelectSourceQuote(
                             seg.primary.cardId,
                             seg.primary.span,
-                            seg.primary.tone
+                            seg.primary.tone,
+                            activeSourceOrigin
                           );
                         }
                       }}
@@ -595,7 +741,8 @@ export function InputPane({
                         onSelectSourceQuote(
                           primary.cardId,
                           primary.span,
-                          primary.tone
+                          primary.tone,
+                          activeSourceOrigin
                         )
                       }
                       onKeyDown={(e) => {
@@ -604,7 +751,8 @@ export function InputPane({
                           onSelectSourceQuote(
                             primary.cardId,
                             primary.span,
-                            primary.tone
+                            primary.tone,
+                            activeSourceOrigin
                           );
                         }
                       }}
@@ -625,9 +773,11 @@ export function InputPane({
             <textarea
               ref={textareaRef}
               value={rawText}
-              onChange={(e) => onChangeRawText(e.target.value)}
+              onChange={(e) =>
+                onChangeRawText(normalizeLineEndings(e.target.value))
+              }
               placeholder="Paste raw client emails, WhatsApp/Slack messages, or discovery call notes here—or pick one of the starter briefs below..."
-              className="min-h-[240px] w-full flex-1 resize-y bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none lg:min-h-[280px] lg:resize-none"
+              className="min-h-[220px] w-full flex-1 resize-y bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none lg:min-h-[260px] lg:resize-none"
             />
 
             {/* Empty-Canvas Starter Cards */}
@@ -642,7 +792,11 @@ export function InputPane({
                       key={preset.id}
                       type="button"
                       disabled={isAnalyzing}
-                      onClick={() => onSelectPreset(preset)}
+                      onClick={() => {
+                        setUploadedFileName(null);
+                        setFileError(null);
+                        onSelectPreset(preset);
+                      }}
                       className="group flex flex-col items-start rounded-lg border border-slate-200 bg-white p-2.5 text-left transition-all hover:border-indigo-300 hover:bg-indigo-50/30 hover:shadow-xs"
                     >
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 group-hover:bg-indigo-100 group-hover:text-indigo-700">

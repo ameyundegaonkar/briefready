@@ -1,9 +1,11 @@
 import {
   CORE_SLOT_LABELS,
   CORE_SLOTS,
+  type FollowUpTone,
   type RequirementSlot,
   type VerifiedBrief,
 } from "../types/brief";
+import { getSelectedQuestions } from "./questions";
 
 export interface BriefReadinessMetrics {
   verifiedPillarsCount: number;
@@ -11,11 +13,13 @@ export interface BriefReadinessMetrics {
   readinessPercent: number;
   rawWordCount: number;
   verifiedQuotesCount: number;
+  confirmedItemsCount: number;
+  verifiedDeliverablesCount: number;
 }
 
 /**
  * Computes readiness percentage and raw-to-verified compression metrics for
- * display in the review banner and export modal.
+ * display in the header, review banner, and export modal.
  */
 export function getBriefReadinessMetrics(
   brief: VerifiedBrief
@@ -33,6 +37,12 @@ export function getBriefReadinessMetrics(
   const rawWordCount = brief.rawText.trim()
     ? brief.rawText.trim().split(/\s+/).length
     : 0;
+  const confirmedItemsCount = brief.requirements.filter(
+    (req) => req.status === "confirmed"
+  ).length;
+  const verifiedDeliverablesCount = brief.deliverables.filter(
+    (deliv) => deliv.checked && deliv.isQuoteVerified
+  ).length;
   const verifiedQuotesCount =
     brief.requirements.filter((req) => req.quoteSpan !== null).length +
     brief.deliverables.filter((deliv) => deliv.quoteSpan !== null).length;
@@ -43,6 +53,8 @@ export function getBriefReadinessMetrics(
     readinessPercent,
     rawWordCount,
     verifiedQuotesCount,
+    confirmedItemsCount,
+    verifiedDeliverablesCount,
   };
 }
 
@@ -56,7 +68,7 @@ function formatSlotLabel(slot: RequirementSlot): string {
 /**
  * Formats a verified brief into a clean, client-ready Markdown/plain-text
  * confirmation summary with readiness score, verified quotes, deliverables,
- * unresolved decisions, and numbered client questions.
+ * unresolved decisions, and curated client questions.
  */
 export function formatClientSummary(brief: VerifiedBrief): string {
   const unresolvedMissingSlots = brief.missingSlots.filter(
@@ -76,11 +88,15 @@ export function formatClientSummary(brief: VerifiedBrief): string {
   const unclearRequirements = brief.requirements.filter(
     (req) => req.status === "unclear"
   );
+  const selectedQuestions = getSelectedQuestions(brief);
 
   const lines: string[] = [];
 
-  // Header: Project Title & Readiness Score
+  // Header: Project Title, Type & Readiness Score
   lines.push(`# ${brief.projectTitle}`);
+  if (brief.projectType) {
+    lines.push(`**Project Type:** ${brief.projectType}`);
+  }
   lines.push(
     `**Readiness Score:** ${verifiedPillarsCount}/${CORE_SLOTS.length} Core Pillars Verified`
   );
@@ -135,37 +151,13 @@ export function formatClientSummary(brief: VerifiedBrief): string {
   }
   lines.push("");
 
-  // Questions for the Client (deduplicated, numbered)
+  // Curated Questions for the Client
   lines.push("## Questions for the Client");
-  const seenQuestions = new Set<string>();
-  const orderedQuestions: string[] = [];
-
-  const pushQuestion = (rawQuestion: string, contextLabel: string) => {
-    const trimmed = rawQuestion.trim();
-    if (!trimmed) return;
-    const key = trimmed.toLowerCase();
-    if (seenQuestions.has(key)) return;
-    seenQuestions.add(key);
-    orderedQuestions.push(`[${contextLabel}] ${trimmed}`);
-  };
-
-  for (const unclear of unclearRequirements) {
-    pushQuestion(unclear.clarifyingQuestion, formatSlotLabel(unclear.slot));
-  }
-
-  for (const missing of unresolvedMissingSlots) {
-    pushQuestion(missing.question, missing.label);
-  }
-
-  for (const custom of brief.customQuestions ?? []) {
-    pushQuestion(custom.question, "Additional Question");
-  }
-
-  if (orderedQuestions.length === 0) {
+  if (selectedQuestions.length === 0) {
     lines.push("1. No open questions — ready to proceed upon final sign-off.");
   } else {
-    orderedQuestions.forEach((question, index) => {
-      lines.push(`${index + 1}. ${question}`);
+    selectedQuestions.forEach((q, index) => {
+      lines.push(`${index + 1}. [${q.label}] ${q.question}`);
     });
   }
 
@@ -173,61 +165,94 @@ export function formatClientSummary(brief: VerifiedBrief): string {
 }
 
 /**
- * Compiles a polite, ready-to-send client follow-up message grouping all open
- * clarifying questions and unresolved core pillar questions for WhatsApp,
- * Slack, or email.
+ * Compiles a ready-to-send client follow-up message using only the user's
+ * selected & ordered questions in either a concise WhatsApp check-in or a
+ * structured Formal Email format.
  */
-export function formatClientFollowUpMessage(brief: VerifiedBrief): string {
-  const unresolvedMissingSlots = brief.missingSlots.filter(
-    (item) => !item.isResolved
+export function formatClientFollowUpMessage(
+  brief: VerifiedBrief,
+  tone: FollowUpTone = "whatsapp"
+): string {
+  const selectedQuestions = getSelectedQuestions(brief);
+  const confirmedRequirements = brief.requirements.filter(
+    (req) => req.status === "confirmed"
   );
-  const unclearRequirements = brief.requirements.filter(
-    (req) => req.status === "unclear"
+  const resolvedMissing = brief.missingSlots.filter(
+    (m) => m.isResolved && m.userAnswer?.trim()
   );
 
-  const seenQuestions = new Set<string>();
-  const questions: string[] = [];
+  if (tone === "formal_email") {
+    const subject = `Subject: Scope Confirmation & Clarifying Questions — ${brief.projectTitle}`;
+    const confirmedBullets = [
+      ...confirmedRequirements.map(
+        (req) => `- ${formatSlotLabel(req.slot)}: ${req.statement}`
+      ),
+      ...resolvedMissing.map((m) => `- ${m.label}: ${m.userAnswer?.trim()}`),
+    ];
 
-  const pushQuestion = (rawQuestion: string, contextLabel: string) => {
-    const trimmed = rawQuestion.trim();
-    if (!trimmed) return;
-    const key = trimmed.toLowerCase();
-    if (seenQuestions.has(key)) return;
-    seenQuestions.add(key);
-    questions.push(`${questions.length + 1}. [${contextLabel}] ${trimmed}`);
-  };
+    if (selectedQuestions.length === 0) {
+      return [
+        subject,
+        ``,
+        `Hi there,`,
+        ``,
+        `Thank you for sharing the project details for ${brief.projectTitle}. We have verified all core scope pillars and are aligned on the following confirmed items:`,
+        ``,
+        ...(confirmedBullets.length > 0
+          ? confirmedBullets
+          : [`- All core scope details reviewed and confirmed.`]),
+        ``,
+        `Please reply to this email with your formal sign-off so we can lock the delivery schedule and begin kickoff.`,
+        ``,
+        `Best regards,`,
+        `Project Delivery Team`,
+      ].join("\n");
+    }
 
-  for (const unclear of unclearRequirements) {
-    pushQuestion(unclear.clarifyingQuestion, formatSlotLabel(unclear.slot));
-  }
-
-  for (const missing of unresolvedMissingSlots) {
-    pushQuestion(missing.question, missing.label);
-  }
-
-  for (const custom of brief.customQuestions ?? []) {
-    pushQuestion(custom.question, "Additional Question");
-  }
-
-  if (questions.length === 0) {
     return [
+      subject,
+      ``,
       `Hi there,`,
       ``,
-      `Thanks for sharing the details for "${brief.projectTitle}". All 7 core project pillars are now verified with no open ambiguities.`,
+      `Thank you for sharing the details for ${brief.projectTitle}. Here is a quick summary of the confirmed scope we have captured so far:`,
       ``,
-      `Please reply with a quick "Confirmed" so we can lock this scope and move into kickoff!`,
+      ...(confirmedBullets.length > 0
+        ? confirmedBullets.slice(0, 6)
+        : [`- Initial project goals and deliverables noted.`]),
+      ``,
+      `Before we finalize the scope and timeline, could you please confirm the following ${
+        selectedQuestions.length === 1 ? "point" : `${selectedQuestions.length} points`
+      }?`,
+      ``,
+      ...selectedQuestions.map(
+        (q, idx) => `${idx + 1}. [${q.label}] ${q.question}`
+      ),
+      ``,
+      `Once you reply with these details, we will update the scope brief and share the final sign-off summary.`,
+      ``,
+      `Best regards,`,
+      `Project Delivery Team`,
+    ].join("\n");
+  }
+
+  // Default: Short WhatsApp Check-In
+  if (selectedQuestions.length === 0) {
+    return [
+      `Hey! Quick update on *${brief.projectTitle}* — all 7 core details are verified and clear.`,
+      ``,
+      `Reply *"Confirmed"* whenever you're ready for us to kick off!`,
     ].join("\n");
   }
 
   return [
-    `Hi there,`,
+    `Hey! Thanks for sending the details for *${brief.projectTitle}*. Before we lock the scope, quick check on ${
+      selectedQuestions.length === 1
+        ? "1 detail"
+        : `these ${selectedQuestions.length} details`
+    }:`,
     ``,
-    `Thanks for sending over the notes for "${brief.projectTitle}". Before we lock the scope and timeline, could you clarify ${
-      questions.length === 1 ? "this quick point" : `these ${questions.length} quick points`
-    }?`,
+    ...selectedQuestions.map((q) => `• *${q.label}:* ${q.question}`),
     ``,
-    ...questions,
-    ``,
-    `Once we confirm these details, we'll share the finalized brief and kickoff plan. Thanks!`,
+    `Once you confirm these, we'll lock the plan and get moving!`,
   ].join("\n");
 }

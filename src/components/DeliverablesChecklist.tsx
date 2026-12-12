@@ -16,8 +16,13 @@ import type { HighlightTone } from "./InputPane";
 interface DeliverablesChecklistProps {
   deliverables: DeliverableItem[];
   activeSpan: QuoteSpan | null;
+  activeSourceOrigin?: "initial" | "reply";
   focusedCardId: string | null;
-  onHighlight: (span: QuoteSpan, tone: HighlightTone) => void;
+  onHighlight: (
+    span: QuoteSpan,
+    tone: HighlightTone,
+    origin?: "initial" | "reply"
+  ) => void;
   onToggleCheck: (id: string) => void;
   onEdit: (id: string, itemText: string) => void;
   onDelete: (id: string) => void;
@@ -27,6 +32,7 @@ interface DeliverablesChecklistProps {
 export function DeliverablesChecklist({
   deliverables,
   activeSpan,
+  activeSourceOrigin = "initial",
   focusedCardId,
   onHighlight,
   onToggleCheck,
@@ -81,8 +87,10 @@ export function DeliverablesChecklist({
         ) : (
           deliverables.map((item) => {
             const cardId = `deliv-${item.id}`;
+            const itemOrigin = item.sourceOrigin ?? "initial";
             const isEditing = editingId === item.id;
             const isHighlighted =
+              itemOrigin === activeSourceOrigin &&
               activeSpan !== null &&
               item.quoteSpan !== null &&
               activeSpan.start === item.quoteSpan.start &&
@@ -160,6 +168,11 @@ export function DeliverablesChecklist({
                             }`}
                           >
                             {item.item}
+                            {itemOrigin === "reply" && (
+                              <span className="ml-2 inline-block rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                From Reply
+                              </span>
+                            )}
                           </span>
                           <span
                             className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
@@ -185,7 +198,11 @@ export function DeliverablesChecklist({
                             <button
                               type="button"
                               onClick={() =>
-                                onHighlight(item.quoteSpan!, "confirmed")
+                                onHighlight(
+                                  item.quoteSpan!,
+                                  item.isQuoteVerified ? "confirmed" : "unclear",
+                                  itemOrigin
+                                )
                               }
                               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                 isHighlighted

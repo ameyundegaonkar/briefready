@@ -8,10 +8,12 @@ import {
   type RawCandidateExtraction,
   type RawDeliverableExtraction,
   type RawExtractionResponse,
+  type SourceOrigin,
   type VerifiedBrief,
   type VerifiedRequirement,
   type VerifiedSlotDetection,
 } from "../types/brief";
+import { evaluateDomainChecks, inferProjectType } from "./projectProfiles";
 
 const SUBJECTIVE_BUZZWORD_PATTERN =
   /\b(modern|clean|minimal|minimalist|fast|asap|soon|quick|quickly|user[- ]friendly|intuitive|scalable|flexible|best|nice|sleek|responsive|affordable|reasonable|standard|simple|smooth|premium)\b/gi;
@@ -571,21 +573,166 @@ function verifyCandidatePass1(
   };
 }
 
+const EMBEDDED_AUDIENCE_PATTERNS: readonly RegExp[] = [
+  /\b(?:built for|made for|designed for|used by|aimed at|targeting|serving|for)\s+(?:our\s+|the\s+)?(?:\d[\d,]*\+?\s+)?(?:staff|employees|team members|doctors|patients|customers|clients|users|admins|students|teachers|engineers|managers|leads|founders|shoppers|buyers|members|families|clinics|merchants|vendors|operators|agents|drivers|riders)(?:\s+(?:across|in|at|from)\s+[A-Z][\w-]*(?:\s*(?:,|and|&)\s*[A-Z][\w-]*)*)?/i,
+  /\b\d[\d,]*\+?\s+(?:staff|employees|users|customers|patients|students|teachers|members|engineers|operators|agents|doctors|clinics)(?:\s+(?:across|in|at|from)\s+[A-Z][\w-]*(?:\s*(?:,|and|&)\s*[A-Z][\w-]*)*)?/i,
+];
+
+function extractAudienceSnippet(text: string): string | null {
+  for (const pattern of EMBEDDED_AUDIENCE_PATTERNS) {
+    const match = pattern.exec(text);
+    if (match && match[0].trim().length >= 5) {
+      return match[0].trim();
+    }
+  }
+  return null;
+}
+
+/**
+ * Dual-tags embedded Target Users / Audience found inside confirmed
+ * requirements or raw sentences when `targetUsers` was omitted.
+ */
+function augmentEmbeddedTargetUsers(
+  rawText: string,
+  requirements: VerifiedRequirement[],
+  detectedSlots: Record<CoreSlot, string>,
+  sourceOrigin: SourceOrigin
+): {
+  requirements: VerifiedRequirement[];
+  detectedSlots: Record<CoreSlot, string>;
+} {
+  const hasConfirmedTargetUsers = requirements.some(
+    (req) => req.slot === "targetUsers" && req.status === "confirmed"
+  );
+  const existingSlotQuote = (detectedSlots.targetUsers ?? "").trim();
+  const existingSlotSpan =
+    existingSlotQuote.length > 0
+      ? findQuoteSpan(rawText, existingSlotQuote)
+      : null;
+
+  if (hasConfirmedTargetUsers && existingSlotSpan !== null) {
+    return { requirements, detectedSlots };
+  }
+
+  let matchedQuote: string | null = null;
+  let matchedSpan: QuoteSpan | null = null;
+
+  // Prefer scanning already-confirmed requirement quotes first, then rawText
+  for (const req of requirements) {
+    if (req.status !== "confirmed") continue;
+    const candidate = extractAudienceSnippet(req.exactQuote);
+    if (!candidate) continue;
+    if (findDisqualifyingVagueTerm(candidate, candidate) !== null) continue;
+    const span = findQuoteSpan(rawText, candidate);
+    if (span) {
+      matchedQuote = rawText.slice(span.start, span.end);
+      matchedSpan = span;
+      break;
+    }
+  }
+
+  if (!matchedSpan) {
+    const candidate = extractAudienceSnippet(rawText);
+    if (
+      candidate &&
+      findDisqualifyingVagueTerm(candidate, candidate) === null
+    ) {
+      const span = findQuoteSpan(rawText, candidate);
+      if (span) {
+        matchedQuote = rawText.slice(span.start, span.end);
+        matchedSpan = span;
+      }
+    }
+  }
+
+  if (!matchedQuote || !matchedSpan) {
+    return { requirements, detectedSlots };
+  }
+
+  const updatedDetectedSlots: Record<CoreSlot, string> = {
+    ...detectedSlots,
+    targetUsers: existingSlotSpan ? detectedSlots.targetUsers : matchedQuote,
+  };
+
+  if (hasConfirmedTargetUsers) {
+    return { requirements, detectedSlots: updatedDetectedSlots };
+  }
+
+  const embeddedReq: VerifiedRequirement = {
+    id: `req-embedded-targetUsers`,
+    slot: "targetUsers",
+    statement: `Target audience: ${matchedQuote}`,
+    status: "confirmed",
+    exactQuote: matchedQuote,
+    quoteSpan: matchedSpan,
+    quoteVerified: true,
+    verificationBadge: `Verified quote · chars ${matchedSpan.start}–${matchedSpan.end}`,
+    clarifyingQuestion: "",
+    sourceOrigin,
+  };
+
+  return {
+    requirements: [...requirements, embeddedReq],
+    detectedSlots: updatedDetectedSlots,
+  };
+}
+
 function verifyDeliverablePass5(
   rawText: string,
-  deliverable: RawDeliverableExtraction
+  deliverable: RawDeliverableExtraction,
+  requirements: VerifiedRequirement[],
+  sourceOrigin: SourceOrigin
 ): DeliverableItem {
   const quoteSpan = findQuoteSpan(rawText, deliverable.exactQuote);
 
-  if (quoteSpan !== null) {
+  if (quoteSpan === null) {
+    return {
+      id: deliverable.id,
+      item: deliverable.item,
+      exactQuote: deliverable.exactQuote,
+      quoteSpan: null,
+      isQuoteVerified: false,
+      verificationBadge: "Needs confirmation",
+      checked: false,
+      sourceOrigin,
+    };
+  }
+
+  const vagueTerm = findDisqualifyingVagueTerm(
+    deliverable.item,
+    deliverable.exactQuote
+  );
+  if (vagueTerm !== null) {
     return {
       id: deliverable.id,
       item: deliverable.item,
       exactQuote: deliverable.exactQuote,
       quoteSpan,
-      isQuoteVerified: true,
-      verificationBadge: `Quote verified · chars ${quoteSpan.start}–${quoteSpan.end}`,
-      checked: true,
+      isQuoteVerified: false,
+      verificationBadge: `Downgraded: Vague term ('${vagueTerm}')`,
+      checked: false,
+      sourceOrigin,
+    };
+  }
+
+  const normalizedDeliverableQuote = normalizeQuote(deliverable.exactQuote);
+  const downgradedExactMatch = requirements.find(
+    (req) =>
+      req.status === "unclear" &&
+      req.slot === "deliverables" &&
+      normalizedDeliverableQuote.length > 0 &&
+      normalizeQuote(req.exactQuote) === normalizedDeliverableQuote
+  );
+  if (downgradedExactMatch) {
+    return {
+      id: deliverable.id,
+      item: deliverable.item,
+      exactQuote: deliverable.exactQuote,
+      quoteSpan,
+      isQuoteVerified: false,
+      verificationBadge: downgradedExactMatch.verificationBadge,
+      checked: false,
+      sourceOrigin,
     };
   }
 
@@ -593,10 +740,11 @@ function verifyDeliverablePass5(
     id: deliverable.id,
     item: deliverable.item,
     exactQuote: deliverable.exactQuote,
-    quoteSpan: null,
-    isQuoteVerified: false,
-    verificationBadge: "Needs confirmation",
-    checked: false,
+    quoteSpan,
+    isQuoteVerified: true,
+    verificationBadge: `Quote verified · chars ${quoteSpan.start}–${quoteSpan.end}`,
+    checked: true,
+    sourceOrigin,
   };
 }
 
@@ -606,12 +754,16 @@ function verifyDeliverablePass5(
  */
 export function verifyBrief(
   rawText: string,
-  rawResponse: RawExtractionResponse
+  rawResponse: RawExtractionResponse,
+  options?: { sourceOrigin?: SourceOrigin }
 ): VerifiedBrief {
+  const sourceOrigin: SourceOrigin = options?.sourceOrigin ?? "initial";
+
   // Pass 1: Character-span substring matcher
-  const pass1Requirements = rawResponse.candidates.map((candidate) =>
-    verifyCandidatePass1(rawText, candidate)
-  );
+  const pass1Requirements = rawResponse.candidates.map((candidate) => ({
+    ...verifyCandidatePass1(rawText, candidate),
+    sourceOrigin,
+  }));
 
   // Pass 2: Subjective buzzword & unbounded scope scanner
   const pass2Requirements = scanVagueLanguage(pass1Requirements);
@@ -619,25 +771,43 @@ export function verifyBrief(
   // Pass 3: Contradiction & conflict detector
   const pass3Requirements = detectConflicts(pass2Requirements);
 
+  // Dual-tag embedded Target Users / Audience when mentioned inline
+  const augmented = augmentEmbeddedTargetUsers(
+    rawText,
+    pass3Requirements,
+    rawResponse.detectedSlots,
+    sourceOrigin
+  );
+
   // Pass 4: 7-slot completeness gate
   const { missingSlots, verifiedDetectedSlots } = evaluateCompleteness(
     rawText,
-    rawResponse.detectedSlots,
-    pass3Requirements
+    augmented.detectedSlots,
+    augmented.requirements
   );
 
-  // Pass 5: Deliverables checklist verification
+  // Pass 5: Deliverables checklist verification (synced with downgrades)
   const deliverables = rawResponse.deliverablesChecklist.map((item) =>
-    verifyDeliverablePass5(rawText, item)
+    verifyDeliverablePass5(rawText, item, augmented.requirements, sourceOrigin)
+  );
+
+  const projectType = rawResponse.projectType ?? inferProjectType(rawText);
+  const domainChecks = evaluateDomainChecks(
+    rawText,
+    projectType,
+    augmented.requirements
   );
 
   return {
     projectTitle: rawResponse.projectTitle.trim() || "Untitled Project Brief",
+    projectType,
+    projectTypeOverridden: false,
     rawText,
-    requirements: pass3Requirements,
+    requirements: augmented.requirements,
     deliverables,
     missingSlots,
     detectedSlots: verifiedDetectedSlots,
+    domainChecks,
     analyzedAt: new Date().toISOString(),
   };
 }

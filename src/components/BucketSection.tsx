@@ -23,8 +23,13 @@ interface BucketSectionProps {
   variant: "confirmed" | "unclear";
   items: VerifiedRequirement[];
   activeSpan: QuoteSpan | null;
+  activeSourceOrigin?: "initial" | "reply";
   focusedCardId: string | null;
-  onHighlight: (span: QuoteSpan, tone: HighlightTone) => void;
+  onHighlight: (
+    span: QuoteSpan,
+    tone: HighlightTone,
+    origin?: "initial" | "reply"
+  ) => void;
   onUpdate: (
     id: string,
     patch: Partial<
@@ -69,6 +74,7 @@ export function BucketSection({
   variant,
   items,
   activeSpan,
+  activeSourceOrigin = "initial",
   focusedCardId,
   onHighlight,
   onUpdate,
@@ -157,8 +163,11 @@ export function BucketSection({
         ) : (
           items.map((item) => {
             const cardId = `req-${item.id}`;
+            const itemOrigin = item.sourceOrigin ?? "initial";
             const isEditing = editingId === item.id;
-            const isActiveHighlight = isSameSpan(item.quoteSpan, activeSpan);
+            const isActiveHighlight =
+              itemOrigin === activeSourceOrigin &&
+              isSameSpan(item.quoteSpan, activeSpan);
             const isFocused = focusedCardId === cardId;
 
             return (
@@ -182,6 +191,11 @@ export function BucketSection({
                     <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
                       {getSlotLabel(item.slot)}
                     </span>
+                    {itemOrigin === "reply" && (
+                      <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                        From Reply
+                      </span>
+                    )}
                     <span
                       className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
                         isConfirmed
@@ -276,7 +290,7 @@ export function BucketSection({
                       <blockquote
                         onClick={() => {
                           if (item.quoteSpan) {
-                            onHighlight(item.quoteSpan, variant);
+                            onHighlight(item.quoteSpan, variant, itemOrigin);
                           }
                         }}
                         title={
@@ -324,7 +338,9 @@ export function BucketSection({
                     {item.quoteSpan && (
                       <button
                         type="button"
-                        onClick={() => onHighlight(item.quoteSpan!, variant)}
+                        onClick={() =>
+                          onHighlight(item.quoteSpan!, variant, itemOrigin)
+                        }
                         className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                           isActiveHighlight
                             ? isConfirmed
