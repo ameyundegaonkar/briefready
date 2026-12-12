@@ -208,9 +208,22 @@ export function BucketSection({
                   </div>
 
                   {item.quoteSpan && (
-                    <span className="font-mono text-[10px] font-medium text-slate-400">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onHighlight(item.quoteSpan!, variant, itemOrigin)
+                      }
+                      title="Click to inspect exact character span in source"
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                        isActiveHighlight
+                          ? isConfirmed
+                            ? "border-emerald-400 bg-emerald-100 text-emerald-900"
+                            : "border-amber-400 bg-amber-100 text-amber-900"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      }`}
+                    >
                       chars {item.quoteSpan.start}–{item.quoteSpan.end}
-                    </span>
+                    </button>
                   )}
                 </div>
 

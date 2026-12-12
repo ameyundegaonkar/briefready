@@ -174,23 +174,70 @@ export function DeliverablesChecklist({
                               </span>
                             )}
                           </span>
-                          <span
-                            className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
-                              item.isQuoteVerified
-                                ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
-                                : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"
-                            }`}
-                          >
-                            {item.quoteSpan
-                              ? `chars ${item.quoteSpan.start}–${item.quoteSpan.end}`
-                              : item.verificationBadge}
-                          </span>
+                          {item.quoteSpan ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onHighlight(
+                                  item.quoteSpan!,
+                                  item.isQuoteVerified
+                                    ? "confirmed"
+                                    : "unclear",
+                                  itemOrigin
+                                )
+                              }
+                              title="Click to highlight exact character span in source"
+                              className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium transition-colors ${
+                                item.isQuoteVerified
+                                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100"
+                                  : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"
+                              }`}
+                            >
+                              chars {item.quoteSpan.start}–{item.quoteSpan.end}
+                            </button>
+                          ) : (
+                            <span
+                              className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
+                                item.isQuoteVerified
+                                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+                                  : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200"
+                              }`}
+                            >
+                              {item.verificationBadge}
+                            </span>
+                          )}
                         </div>
 
                         {item.exactQuote.trim().length > 0 && (
-                          <p className="mt-1 font-mono text-xs text-slate-500">
+                          <blockquote
+                            onClick={() => {
+                              if (item.quoteSpan) {
+                                onHighlight(
+                                  item.quoteSpan,
+                                  item.isQuoteVerified
+                                    ? "confirmed"
+                                    : "unclear",
+                                  itemOrigin
+                                );
+                              }
+                            }}
+                            title={
+                              item.quoteSpan
+                                ? "Click to highlight in source text"
+                                : undefined
+                            }
+                            className={`mt-1.5 border-l-2 pl-2.5 font-mono text-xs text-slate-500 ${
+                              item.isQuoteVerified
+                                ? "border-emerald-300"
+                                : "border-amber-300"
+                            } ${
+                              item.quoteSpan
+                                ? "cursor-pointer hover:text-slate-900"
+                                : ""
+                            }`}
+                          >
                             “{item.exactQuote}”
-                          </p>
+                          </blockquote>
                         )}
 
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">

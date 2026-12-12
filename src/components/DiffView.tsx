@@ -66,9 +66,16 @@ export function DiffView({ delta, onHighlightReply }: DiffViewProps) {
                     {item.label}
                   </span>
                   {item.replySpan && (
-                    <span className="font-mono text-[11px] font-medium text-emerald-700">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onHighlightReply(item.replySpan!, "confirmed")
+                      }
+                      title="Click to inspect exact span in Client Reply"
+                      className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
+                    >
                       Reply chars {item.replySpan.start}–{item.replySpan.end}
-                    </span>
+                    </button>
                   )}
                 </div>
 
@@ -83,7 +90,23 @@ export function DiffView({ delta, onHighlightReply }: DiffViewProps) {
                 </div>
 
                 {item.replyQuote && (
-                  <blockquote className="mt-2 border-l-2 border-emerald-400 bg-emerald-50/40 py-1 pl-3 font-mono text-xs text-slate-700">
+                  <blockquote
+                    onClick={() => {
+                      if (item.replySpan) {
+                        onHighlightReply(item.replySpan, "confirmed");
+                      }
+                    }}
+                    title={
+                      item.replySpan
+                        ? "Click to highlight in Client Reply"
+                        : undefined
+                    }
+                    className={`mt-2 border-l-2 border-emerald-400 bg-emerald-50/40 py-1 pl-3 font-mono text-xs text-slate-700 ${
+                      item.replySpan
+                        ? "cursor-pointer hover:text-slate-950"
+                        : ""
+                    }`}
+                  >
                     “{item.replyQuote}”
                   </blockquote>
                 )}
@@ -133,9 +156,16 @@ export function DiffView({ delta, onHighlightReply }: DiffViewProps) {
                     {item.label}
                   </span>
                   {item.replySpan && (
-                    <span className="font-mono text-[11px] font-medium text-indigo-700">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onHighlightReply(item.replySpan!, "confirmed")
+                      }
+                      title="Click to inspect exact span in Client Reply"
+                      className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-700 transition-colors hover:bg-indigo-100"
+                    >
                       Reply chars {item.replySpan.start}–{item.replySpan.end}
-                    </span>
+                    </button>
                   )}
                 </div>
 
@@ -157,7 +187,23 @@ export function DiffView({ delta, onHighlightReply }: DiffViewProps) {
                 </div>
 
                 {item.replyQuote && (
-                  <blockquote className="mt-2 border-l-2 border-indigo-400 bg-indigo-50/30 py-1 pl-3 font-mono text-xs text-slate-700">
+                  <blockquote
+                    onClick={() => {
+                      if (item.replySpan) {
+                        onHighlightReply(item.replySpan, "confirmed");
+                      }
+                    }}
+                    title={
+                      item.replySpan
+                        ? "Click to highlight in Client Reply"
+                        : undefined
+                    }
+                    className={`mt-2 border-l-2 border-indigo-400 bg-indigo-50/30 py-1 pl-3 font-mono text-xs text-slate-700 ${
+                      item.replySpan
+                        ? "cursor-pointer hover:text-slate-950"
+                        : ""
+                    }`}
+                  >
                     “{item.replyQuote}”
                   </blockquote>
                 )}

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ExternalLink,
   GitCompareArrows,
   Link2,
   Lock,
   MessageSquareText,
+  Radar,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -38,6 +40,7 @@ import { evaluateDomainChecks } from "./lib/projectProfiles";
 import { syncClientReply } from "./lib/replySync";
 import { buildQuestionsList } from "./lib/questions";
 import { getBriefReadinessMetrics } from "./lib/summaryFormatter";
+import { analyzeScopeRisks } from "./lib/riskRadar";
 import {
   buildSignOffUrl,
   decodeSignOffHash,
@@ -1063,6 +1066,14 @@ export default function App() {
     }
   };
 
+  const handleOpenQuickSignOffTab = () => {
+    if (!activeBrief) return;
+    const signOffUrl = buildSignOffUrl(activeBrief);
+    window.open(signOffUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const scopeRisks = activeBrief ? analyzeScopeRisks(activeBrief) : [];
+
   return (
     <>
       <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-slate-900 print:hidden">
@@ -1173,16 +1184,66 @@ export default function App() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleCopyQuickSignOffLink}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-emerald-500"
-                    >
-                      <Link2 className="h-3.5 w-3.5" />
-                      Copy Sign-Off Link
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleOpenQuickSignOffTab}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs transition-colors hover:bg-emerald-50"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open Sign-Off
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyQuickSignOffLink}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-emerald-500"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                        Copy Sign-Off Link
+                      </button>
+                    </div>
                   </div>
                 )}
+
+                {/* Deterministic Scope Risk & Red-Flag Radar */}
+                <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
+                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <Radar className="h-3.5 w-3.5 text-indigo-600" />
+                    Scope Risk &amp; Red-Flag Radar
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {scopeRisks.map((risk) => {
+                      const badgeClasses =
+                        risk.severity === "high"
+                          ? "border-rose-200 bg-rose-50/70 text-rose-950"
+                          : risk.severity === "medium"
+                            ? "border-amber-200 bg-amber-50/70 text-amber-950"
+                            : "border-emerald-200 bg-emerald-50/70 text-emerald-950";
+                      const dotClasses =
+                        risk.severity === "high"
+                          ? "bg-rose-500"
+                          : risk.severity === "medium"
+                            ? "bg-amber-500"
+                            : "bg-emerald-500";
+                      return (
+                        <div
+                          key={risk.id}
+                          className={`rounded-lg border px-3 py-2 ${badgeClasses}`}
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full ${dotClasses}`}
+                            />
+                            <span>{risk.title}</span>
+                          </div>
+                          <p className="mt-1 text-[11px] leading-snug opacity-85">
+                            {risk.mitigation}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {/* Dynamic Scope Risk Banner (Single Export CTA lives in Header) */}
                 <div

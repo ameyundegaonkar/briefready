@@ -19,7 +19,7 @@ import {
   getBriefReadinessMetrics,
 } from "../lib/summaryFormatter";
 import { getSelectedQuestions } from "../lib/questions";
-import { buildSignOffUrl, encodeSignOffHash } from "../lib/signoffCodec";
+import { buildSignOffUrl } from "../lib/signoffCodec";
 import { PrintableBrief } from "./PrintableBrief";
 
 export type ExportTab = "markdown" | "followup" | "print";
@@ -131,10 +131,9 @@ export function ExportModal({
     await handleCopy(url, "signoff-link", "Shareable sign-off link copied");
   };
 
-  const handleOpenSignOffPreview = () => {
-    const hash = encodeSignOffHash(brief);
-    onClose();
-    window.location.hash = hash;
+  const handleOpenSignOffNewTab = () => {
+    const signOffUrl = buildSignOffUrl(brief);
+    window.open(signOffUrl, "_blank", "noopener,noreferrer");
   };
 
   const handlePrint = () => {
@@ -201,11 +200,11 @@ export function ExportModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleOpenSignOffPreview}
+              onClick={handleOpenSignOffNewTab}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
-              Open Sign-Off View
+              Open Sign-Off
             </button>
             <button
               type="button"

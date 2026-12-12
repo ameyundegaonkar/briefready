@@ -72,7 +72,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
   const acknowledgedCount = acknowledgedKeys.size;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 print:bg-white">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
@@ -405,7 +405,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
 
               return (
                 <>
-                  <div className="rounded-lg border border-slate-200 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-emerald-300">
+                  <div className="rounded-lg border border-slate-200 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-emerald-300 print:border-slate-300 print:bg-slate-50 print:text-slate-900">
                     {receiptText}
                   </div>
 
