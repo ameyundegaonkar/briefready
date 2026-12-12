@@ -27,7 +27,7 @@ import { ClientReplyModal } from "./components/ClientReplyModal";
 import { DiffView } from "./components/DiffView";
 import { SignOffView } from "./components/SignOffView";
 import { PrintableBrief } from "./components/PrintableBrief";
-import { ProductTour } from "./components/ProductTour";
+import { SpotlightTour } from "./components/SpotlightTour";
 import {
   ToastContainer,
   type ToastMessage,
@@ -66,6 +66,15 @@ import {
 } from "./types/brief";
 
 const STORAGE_KEY = "briefready_workspace_v3";
+const TOUR_STORAGE_KEY = "briefready_tour_completed";
+
+function hasCompletedTour(): boolean {
+  try {
+    return Boolean(window.localStorage.getItem(TOUR_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
 
 type FilterTab = "all" | "confirmed" | "unclear" | "missing";
 type BriefVersionView = "v1" | "v2" | "diff";
@@ -301,7 +310,9 @@ export default function App() {
   const [exportInitialTab, setExportInitialTab] =
     useState<ExportTab>("markdown");
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
-  const [isTourOpen, setIsTourOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(
+    () => !hasSignOffHash(window.location.hash) && !hasCompletedTour()
+  );
   const [showAllRisks, setShowAllRisks] = useState(false);
   const [userCleared, setUserCleared] = useState(
     Boolean(initial.userCleared)
@@ -1167,6 +1178,15 @@ export default function App() {
     setMobilePane("brief");
   };
 
+  const handleCloseTour = useCallback(() => {
+    setIsTourOpen(false);
+    try {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, "true");
+    } catch {
+      // Ignore storage errors cleanly.
+    }
+  }, []);
+
   const handleAnalyzePreloadedOrSample = () => {
     if (rawText.trim().length > 0) {
       void handleAnalyze();
@@ -1187,7 +1207,7 @@ export default function App() {
 
   return (
     <>
-      <div className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-[#18181B] print:hidden">
+      <div className="min-h-screen overflow-x-hidden bg-[#F4F6F9] text-[#0F172A] print:hidden">
         <Header
           rawText={rawText}
           verifiedBrief={activeBrief}
@@ -1280,6 +1300,7 @@ export default function App() {
           </div>
 
           <div
+            data-tour="workspace"
             className={`min-w-0 space-y-5 ${
               mobilePane === "brief" ? "block" : "hidden lg:block"
             }`}
@@ -1807,15 +1828,15 @@ export default function App() {
           />
         )}
 
-        <ProductTour
+        <SpotlightTour
           isOpen={isTourOpen}
           isAnalyzing={isAnalyzing}
-          onClose={() => setIsTourOpen(false)}
-          onLoadSample1={() => {
+          onClose={handleCloseTour}
+          onTrySample1={() => {
             const first = SAMPLE_PRESETS[0];
             if (first) {
               void handleTrySamplePreset(first);
-              setIsTourOpen(false);
+              handleCloseTour();
             }
           }}
         />

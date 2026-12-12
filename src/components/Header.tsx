@@ -53,13 +53,13 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E6E5E0] bg-white/95 backdrop-blur print:hidden">
+    <header className="sticky top-0 z-30 border-b border-[#DCE1E7] bg-white/95 backdrop-blur print:hidden">
       <div className="mx-auto flex min-h-[56px] max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
         {/* Left: Brand + Quick Tour Button */}
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex items-center gap-2">
             <CattoMark className="h-7 w-7 shrink-0" />
-            <span className="text-sm font-semibold tracking-tight text-[#18181B]">
+            <span className="text-sm font-semibold tracking-tight text-[#0F172A]">
               BriefReady
             </span>
           </div>
@@ -67,10 +67,10 @@ export function Header({
           <button
             type="button"
             onClick={onOpenTour}
-            title="Open interactive 4-step walkthrough"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#18181B] transition-colors hover:border-[#18181B]/40 hover:bg-white"
+            title="Open interactive 5-step spotlight tour"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:border-slate-400 hover:bg-white"
           >
-            <Compass className="h-3.5 w-3.5 text-[#059669]" />
+            <Compass className="h-3.5 w-3.5 text-emerald-600" />
             <span>Quick Tour</span>
           </button>
         </div>
@@ -78,7 +78,7 @@ export function Header({
         {/* Center: Capability Pills before analysis | Switcher + Profile after analysis */}
         {!verifiedBrief ? (
           <div className="hidden flex-wrap items-center gap-1.5 md:flex">
-            <span className="rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-3 py-1 text-[11px] font-medium text-slate-600">
+            <span className="rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-1 text-[11px] font-medium text-[#334155]">
               Exact Offset Verification · v1→v2 Reply Sync · Shareable Sign-Off
             </span>
           </div>
@@ -87,7 +87,7 @@ export function Header({
             <div
               role="tablist"
               aria-label="Brief version switcher"
-              className="inline-flex rounded-full border border-[#CBD5E1] bg-[#FAF9F6] p-0.5"
+              className="inline-flex rounded-full border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
             >
               <button
                 type="button"
@@ -96,8 +96,8 @@ export function Header({
                 onClick={() => onChangeBriefView("v1")}
                 className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeBriefView === "v1"
-                    ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                    : "text-slate-600 hover:text-[#18181B]"
+                    ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+                    : "text-[#334155] hover:text-[#0F172A]"
                 }`}
               >
                 v1 Brief
@@ -115,8 +115,8 @@ export function Header({
                 onClick={() => onChangeBriefView("v2")}
                 className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                   activeBriefView === "v2"
-                    ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                    : "text-slate-600 hover:text-[#18181B]"
+                    ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+                    : "text-[#334155] hover:text-[#0F172A]"
                 }`}
               >
                 v2 Updated
@@ -134,8 +134,8 @@ export function Header({
                 onClick={() => onChangeBriefView("diff")}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                   activeBriefView === "diff"
-                    ? "bg-[#18181B] text-white"
-                    : "text-slate-600 hover:text-[#18181B]"
+                    ? "bg-[#0F172A] text-white"
+                    : "text-[#334155] hover:text-[#0F172A]"
                 }`}
               >
                 v1 → v2 Diff
@@ -144,7 +144,7 @@ export function Header({
 
             <label
               title="Switch project-type checklist profile"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#FAF9F6] px-2.5 py-1 text-xs text-slate-600"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-xs text-[#334155]"
             >
               <span className="text-[11px] font-medium">Profile:</span>
               <select
@@ -153,7 +153,7 @@ export function Header({
                 onChange={(e) =>
                   onChangeProjectType(e.target.value as ProjectType)
                 }
-                className="cursor-pointer bg-transparent text-xs font-semibold text-[#18181B] focus:outline-none"
+                className="cursor-pointer bg-transparent text-xs font-semibold text-[#0F172A] focus:outline-none"
               >
                 {PROJECT_TYPES.map((type) => (
                   <option key={type} value={type}>
@@ -165,22 +165,21 @@ export function Header({
           </div>
         )}
 
-        {/* Right: Actions */}
+        {/* Right: Header Actions (Always spotlight-ready) */}
         <div
-          data-tour="export-actions"
+          data-tour="header-actions"
           className="flex flex-wrap items-center gap-1.5"
         >
-          {verifiedBrief && (
+          {verifiedBrief ? (
             <>
               <button
                 type="button"
-                data-tour="reply-sync"
                 disabled={isAnalyzing}
                 onClick={onOpenReplyModal}
                 title="Paste a client's follow-up reply to compute a v1 → v2 scope diff"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
               >
-                <GitCompareArrows className="h-3.5 w-3.5 text-slate-600" />
+                <GitCompareArrows className="h-3.5 w-3.5 text-[#334155]" />
                 <span>Paste Client Reply</span>
               </button>
 
@@ -189,9 +188,9 @@ export function Header({
                 disabled={isAnalyzing}
                 onClick={onOpenSignOff}
                 title="Open read-only #signoff= client approval view in a new tab"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-[#059669]" />
+                <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
                 <span>Open Sign-Off</span>
               </button>
 
@@ -200,47 +199,70 @@ export function Header({
                 disabled={isAnalyzing}
                 onClick={() => void handleCopyLink()}
                 title="Copy compressed lz-string #signoff= link to clipboard"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
               >
                 {copiedLink ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-[#059669]" />
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
                     <span>Copied</span>
                   </>
                 ) : (
                   <>
-                    <Link2 className="h-3.5 w-3.5 text-slate-600" />
+                    <Link2 className="h-3.5 w-3.5 text-[#334155]" />
                     <span>Copy Link</span>
                   </>
                 )}
               </button>
+
+              {rawText.length > 0 && (
+                <button
+                  type="button"
+                  disabled={isAnalyzing}
+                  onClick={onReset}
+                  title="Reset workspace"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#334155] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={isAnalyzing}
+                onClick={onOpenExport}
+                title="Open Export modal with WhatsApp vs Formal Email tone switcher, Markdown, and PDF"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-45"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Export</span>
+              </button>
             </>
-          )}
+          ) : (
+            <>
+              {rawText.length > 0 && (
+                <button
+                  type="button"
+                  disabled={isAnalyzing}
+                  onClick={onReset}
+                  title="Reset workspace"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#334155] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
 
-          {(rawText.length > 0 || verifiedBrief !== null) && (
-            <button
-              type="button"
-              disabled={isAnalyzing}
-              onClick={onReset}
-              title="Reset workspace"
-              className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:opacity-40"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset</span>
-            </button>
-          )}
-
-          {verifiedBrief && (
-            <button
-              type="button"
-              disabled={isAnalyzing}
-              onClick={onOpenExport}
-              title="Open Export modal with WhatsApp vs Formal Email tone switcher, Markdown, and PDF"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:opacity-45"
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>Export</span>
-            </button>
+              <button
+                type="button"
+                disabled
+                title="Analyze a brief first to customize clarifying questions, WhatsApp/Email tone, and #signoff= links"
+                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-1.5 text-xs font-semibold text-[#334155]/75"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Export &amp; Sign-Off</span>
+              </button>
+            </>
           )}
         </div>
       </div>

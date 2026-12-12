@@ -327,19 +327,19 @@ export function InputPane({
         const file = e.dataTransfer.files?.[0];
         if (file) void handleFileUpload(file);
       }}
-      className={`flex flex-col rounded-xl border bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-colors lg:sticky lg:top-[76px] lg:min-h-[620px] lg:max-h-[calc(100vh-5.75rem)] ${
-        isDraggingOver ? "border-[#18181B] ring-1 ring-[#18181B]" : "border-[#CBD5E1]"
+      className={`flex flex-col rounded-xl border bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors lg:sticky lg:top-[76px] lg:min-h-[620px] lg:max-h-[calc(100vh-5.75rem)] ${
+        isDraggingOver ? "border-[#0F172A] ring-1 ring-[#0F172A]" : "border-[#DCE1E7]"
       }`}
     >
       {/* Card Header + Sample Scenarios + File Dropzone */}
-      <div className="space-y-3 border-b border-[#E6E5E0] px-4 py-3.5">
+      <div className="space-y-3 border-b border-[#DCE1E7] px-4 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-[#18181B]">
+            <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
               Client Message or Thread
             </h2>
             {uploadedFileName && (
-              <span className="max-w-[140px] truncate rounded border border-[#CBD5E1] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-700">
+              <span className="max-w-[140px] truncate rounded border border-[#DCE1E7] bg-[#F4F6F9] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#334155]">
                 {uploadedFileName}
               </span>
             )}
@@ -351,9 +351,9 @@ export function InputPane({
               disabled={isAnalyzing || isParsingFile}
               onClick={onPasteFromClipboard}
               title="Paste raw client text from clipboard"
-              className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
+              className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
             >
-              <ClipboardPaste className="h-3 w-3 text-slate-600" />
+              <ClipboardPaste className="h-3 w-3 text-[#334155]" />
               <span>Paste</span>
             </button>
 
@@ -366,7 +366,7 @@ export function InputPane({
                 onClearInput();
               }}
               title="Clear current brief and start fresh"
-              className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-rose-300 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Eraser className="h-3 w-3" />
               <span>Clear / New Brief</span>
@@ -376,7 +376,7 @@ export function InputPane({
               <div
                 role="tablist"
                 aria-label="Edit or view grounded highlights"
-                className="inline-flex rounded-full border border-[#CBD5E1] bg-[#FAF9F6] p-0.5"
+                className="inline-flex rounded-full border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
               >
                 <button
                   type="button"
@@ -385,8 +385,8 @@ export function InputPane({
                   onClick={() => onChangeViewMode("edit")}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                     viewMode === "edit"
-                      ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                      : "text-slate-600 hover:text-[#18181B]"
+                      ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+                      : "text-[#334155] hover:text-[#0F172A]"
                   }`}
                 >
                   <PencilLine className="h-3 w-3" />
@@ -399,13 +399,13 @@ export function InputPane({
                   onClick={() => onChangeViewMode("grounding")}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                     viewMode === "grounding"
-                      ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                      : "text-slate-600 hover:text-[#18181B]"
+                      ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
+                      : "text-[#334155] hover:text-[#0F172A]"
                   }`}
                 >
-                  <Highlighter className="h-3 w-3 text-[#059669]" />
+                  <Highlighter className="h-3 w-3 text-emerald-600" />
                   <span>Source</span>
-                  <span className="font-mono text-[10px] tabular-nums text-[#059669]">
+                  <span className="font-mono text-[10px] tabular-nums text-emerald-700">
                     {verifiedQuotesCount}
                   </span>
                 </button>
@@ -415,9 +415,9 @@ export function InputPane({
         </div>
 
         {/* Explicit "Load a Sample Scenario:" Bar (5 scenarios) */}
-        <div data-tour="input-presets" className="space-y-3">
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold text-slate-700">
+        <div className="space-y-3">
+          <div data-tour="samples" className="space-y-1.5 rounded-lg">
+            <p className="text-[11px] font-semibold text-[#334155]">
               Load a Sample Scenario:
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -439,8 +439,8 @@ export function InputPane({
                     title={preset.description}
                     className={`rounded-lg border px-2.5 py-1 text-left text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                       isActive
-                        ? "border-[#18181B] bg-[#18181B] text-white"
-                        : "border-[#CBD5E1] bg-[#FAF9F6] text-[#18181B] hover:border-[#18181B]/60 hover:bg-white"
+                        ? "border-[#0F172A] bg-[#0F172A] text-white"
+                        : "border-[#DCE1E7] bg-[#F4F6F9] text-[#0F172A] hover:border-slate-400 hover:bg-white"
                     }`}
                   >
                     {displayLabel}
@@ -451,18 +451,21 @@ export function InputPane({
           </div>
 
           {/* Explicit File Upload Dropzone */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[#94A3B8] bg-[#FAF9F6] px-3 py-2">
+          <div
+            data-tour="dropzone"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-slate-400 bg-[#F4F6F9] px-3 py-2"
+          >
             <div className="flex min-w-0 items-start gap-2">
               {isParsingFile ? (
-                <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#18181B]" />
+                <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#0F172A]" />
               ) : (
-                <FileUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
+                <FileUp className="mt-0.5 h-4 w-4 shrink-0 text-[#334155]" />
               )}
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#18181B]">
+                <p className="text-[11px] font-semibold text-[#0F172A]">
                   Upload Discovery Thread (.txt, .eml, or .pdf)
                 </p>
-                <p className="text-[11px] text-slate-600">
+                <p className="text-[11px] text-[#334155]">
                   {isParsingFile
                     ? "Extracting text and normalizing line endings..."
                     : "Drag & drop an email, WhatsApp/Slack export, or brief PDF here."}
@@ -487,9 +490,9 @@ export function InputPane({
                 disabled={isAnalyzing || isParsingFile}
                 onClick={() => fileInputRef.current?.click()}
                 title="Browse for a .txt, .eml, or .pdf file"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[11px] font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <Upload className="h-3 w-3 text-slate-600" />
+                <Upload className="h-3 w-3 text-[#334155]" />
                 <span>Browse File</span>
               </button>
             </div>
@@ -783,11 +786,11 @@ export function InputPane({
 
         <button
           type="button"
-          data-tour="analyze-cta"
+          data-tour="analyze-btn"
           disabled={!canAnalyze}
           onClick={onAnalyze}
           title="Extract 7 scope pillars and verify every quote against exact character offsets"
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#18181B] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0F172A] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
         >
           {isAnalyzing ? (
             <>
@@ -802,7 +805,7 @@ export function InputPane({
           )}
         </button>
 
-        <p className="text-center text-[10px] font-medium text-[#52525B]">
+        <p className="text-center text-[10px] font-medium text-[#334155]">
           Exact Offset Verification · Prompt Injection Shield · Zero-Backend
           Sign-Off Links
         </p>
