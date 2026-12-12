@@ -178,43 +178,43 @@ export function BucketSection({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-[#E6E5E0] bg-[#FAF9F6] px-2 py-0.5 text-[11px] font-medium text-[#18181B]">
+                    <span className="rounded border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 text-[11px] font-medium text-[#0F172A]">
                       {getSlotLabel(item.slot)}
                     </span>
                     {itemOrigin === "reply" && (
-                      <span className="rounded border border-[#E6E5E0] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
+                      <span className="rounded border border-[#DCE1E7] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#334155]">
                         From Reply
                       </span>
                     )}
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        isConfirmed
-                          ? "bg-[#ECFDF5] text-[#059669]"
-                          : "bg-[#FFFBEB] text-[#D97706]"
-                      }`}
-                    >
-                      {item.verificationBadge}
-                    </span>
+                    {item.quoteSpan ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onHighlight(item.quoteSpan!, variant, itemOrigin)
+                        }
+                        title="Click to inspect exact character span in source"
+                        className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors ${
+                          isConfirmed
+                            ? "bg-[#ECFDF5] text-[#059669] hover:bg-emerald-100/80"
+                            : "bg-[#FFFBEB] text-[#D97706] hover:bg-amber-100/80"
+                        }`}
+                      >
+                        {item.verificationBadge.includes("chars ")
+                          ? item.verificationBadge
+                          : `${item.verificationBadge} · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`}
+                      </button>
+                    ) : (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          isConfirmed
+                            ? "bg-[#ECFDF5] text-[#059669]"
+                            : "bg-[#FFFBEB] text-[#D97706]"
+                        }`}
+                      >
+                        {item.verificationBadge}
+                      </span>
+                    )}
                   </div>
-
-                  {item.quoteSpan && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onHighlight(item.quoteSpan!, variant, itemOrigin)
-                      }
-                      title="Click to inspect exact character span in source"
-                      className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums transition-colors ${
-                        isActiveHighlight
-                          ? isConfirmed
-                            ? "border-[#059669]/40 bg-[#ECFDF5] text-[#059669]"
-                            : "border-[#D97706]/40 bg-[#FFFBEB] text-[#D97706]"
-                          : "border-[#E6E5E0] bg-[#FAF9F6] text-[#64748B] hover:border-[#18181B]/30 hover:text-[#18181B]"
-                      }`}
-                    >
-                      chars {item.quoteSpan.start}–{item.quoteSpan.end}
-                    </button>
-                  )}
                 </div>
 
                 {isEditing ? (

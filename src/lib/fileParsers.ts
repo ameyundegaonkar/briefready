@@ -14,6 +14,15 @@ export function normalizeLineEndings(text: string): string {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
 }
 
+export function normalizePdfLigatures(text: string): string {
+  return text
+    .replace(/\uFB03/g, "ffi")
+    .replace(/\uFB04/g, "ffl")
+    .replace(/\uFB00/g, "ff")
+    .replace(/\uFB01/g, "fi")
+    .replace(/\uFB02/g, "fl");
+}
+
 function readFileAsText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -253,7 +262,7 @@ export async function parsePdfFile(file: File): Promise<string> {
     }
   }
 
-  return normalizeLineEndings(pageTexts.join("\n\n"));
+  return normalizePdfLigatures(normalizeLineEndings(pageTexts.join("\n\n")));
 }
 
 export async function parseBriefFile(file: File): Promise<ParsedBriefFile> {

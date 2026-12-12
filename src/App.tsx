@@ -6,7 +6,6 @@ import {
   ChevronUp,
   ExternalLink,
   GitCompareArrows,
-  Link2,
   Lock,
   MessageSquareText,
   ShieldAlert,
@@ -314,6 +313,7 @@ export default function App() {
     () => !hasSignOffHash(window.location.hash) && !hasCompletedTour()
   );
   const [showAllRisks, setShowAllRisks] = useState(false);
+  const [expandedRiskId, setExpandedRiskId] = useState<string | null>(null);
   const [userCleared, setUserCleared] = useState(
     Boolean(initial.userCleared)
   );
@@ -1316,15 +1316,15 @@ export default function App() {
               />
             ) : (
               <>
-                {/* Executive Spec Header: Readiness Score + Kickoff Status + Collapsible Risks */}
-                <section className="rounded-xl border border-[#E6E5E0] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+                {/* Executive Spec Header: Readiness Score + Kickoff Status + Collapsible Scope Notes */}
+                <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-base font-semibold tracking-tight text-[#18181B]">
+                        <h1 className="text-base font-semibold tracking-tight text-[#0F172A]">
                           {activeBrief.projectTitle}
                         </h1>
-                        <label className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-2.5 py-0.5 text-[11px] font-medium text-[#64748B]">
+                        <label className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-0.5 text-[11px] font-medium text-[#334155]">
                           <span>Profile:</span>
                           <select
                             aria-label="Project Type"
@@ -1336,7 +1336,7 @@ export default function App() {
                                 e.target.value as ProjectType
                               )
                             }
-                            className="cursor-pointer bg-transparent font-medium text-[#18181B] focus:outline-none"
+                            className="cursor-pointer bg-transparent font-semibold text-[#0F172A] focus:outline-none"
                           >
                             {PROJECT_TYPES.map((type) => (
                               <option key={type} value={type}>
@@ -1347,13 +1347,13 @@ export default function App() {
                         </label>
                       </div>
 
-                      <p className="mt-1 text-xs text-[#64748B]">
+                      <p className="mt-1 text-xs text-[#334155]">
                         {buildRiskBannerText(
                           openMissingCount,
                           unclearItems.length
                         )}
                         {briefMetrics && (
-                          <span className="ml-2 font-mono text-[11px] tabular-nums text-[#64748B]">
+                          <span className="ml-2 font-mono text-[11px] tabular-nums text-[#334155]">
                             ({briefMetrics.rawWordCount.toLocaleString()} words →{" "}
                             {briefMetrics.verifiedQuotesCount} verified quotes)
                           </span>
@@ -1364,8 +1364,8 @@ export default function App() {
                     <div
                       className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
                         isBriefReady
-                          ? "border-emerald-200/80 bg-[#ECFDF5] text-[#059669]"
-                          : "border-[#E6E5E0] bg-[#FAF9F6] text-[#18181B]"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-[#DCE1E7] bg-[#F4F6F9] text-[#0F172A]"
                       }`}
                     >
                       <span>
@@ -1375,64 +1375,17 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Clear Labeled Action Toolbar */}
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E6E5E0]/80 pt-3.5">
-                    <button
-                      type="button"
-                      disabled={isAnalyzing}
-                      onClick={handleOpenReplyModal}
-                      title="Paste or upload a client's follow-up reply to compute a v1 → v2 scope diff"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
-                    >
-                      <GitCompareArrows className="h-3.5 w-3.5 text-[#64748B]" />
-                      <span>Paste Client Reply (v1 → v2)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isAnalyzing}
-                      onClick={handleOpenQuickSignOffTab}
-                      title="Open read-only #signoff= client approval view in a new tab"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5 text-[#059669]" />
-                      <span>Open Sign-Off View</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isAnalyzing}
-                      onClick={() => void handleCopyQuickSignOffLink()}
-                      title="Copy compressed lz-string #signoff= link for the client"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
-                    >
-                      <Link2 className="h-3.5 w-3.5 text-[#64748B]" />
-                      <span>Copy Sign-Off Link</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isAnalyzing}
-                      onClick={() => handleOpenExport("followup")}
-                      title="Export tailored WhatsApp or Formal Email clarifying questions"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-45"
-                    >
-                      <MessageSquareText className="h-3.5 w-3.5" />
-                      <span>Export Questions (WhatsApp / Email)</span>
-                    </button>
-                  </div>
-
                   {/* Compact Kickoff Status Line */}
                   <div
                     className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
                       criticalDecisionsNeeded > 0
-                        ? "border-rose-200/80 bg-[#FFF1F2]/70"
-                        : "border-emerald-200/80 bg-[#ECFDF5]/70"
+                        ? "border-rose-200 bg-rose-50/75"
+                        : "border-emerald-200 bg-emerald-50/75"
                     }`}
                   >
                     {criticalDecisionsNeeded > 0 ? (
                       <>
-                        <div className="flex items-center gap-2 text-[#E11D48]">
+                        <div className="flex items-center gap-2 text-rose-700">
                           <ShieldAlert className="h-4 w-4 shrink-0" />
                           <span>
                             <strong className="font-semibold">
@@ -1445,7 +1398,7 @@ export default function App() {
                                 ? "Decision"
                                 : "Decisions"}
                             </strong>
-                            <span className="ml-1.5 text-[#18181B]/80">
+                            <span className="ml-1.5 text-[#334155]">
                               ({criticalBlockingLabels.join(", ")})
                             </span>
                           </span>
@@ -1454,7 +1407,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleOpenReplyModal}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#FAF9F6]"
+                            className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:bg-slate-50"
                           >
                             <GitCompareArrows className="h-3 w-3" />
                             Reply Re-Sync
@@ -1462,7 +1415,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => handleOpenExport("followup")}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#E11D48] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+                            className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                           >
                             <MessageSquareText className="h-3 w-3" />
                             Export Questions
@@ -1471,13 +1424,13 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        <div className="flex items-center gap-2 text-[#059669]">
+                        <div className="flex items-center gap-2 text-emerald-700">
                           <ShieldCheck className="h-4 w-4 shrink-0" />
                           <span>
                             <strong className="font-semibold">
                               Ready for Kickoff
                             </strong>
-                            <span className="ml-1.5 text-[#18181B]/75">
+                            <span className="ml-1.5 text-[#334155]">
                               Budget, Timeline, and Core Deliverables are
                               grounded with zero conflicts.
                             </span>
@@ -1486,7 +1439,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleOpenQuickSignOffTab}
-                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-3 py-1 text-[11px] font-medium text-[#059669] hover:bg-[#ECFDF5]"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-3 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
                         >
                           <ExternalLink className="h-3 w-3" />
                           Open Sign-Off
@@ -1495,34 +1448,46 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Compact Collapsible Risk Pills */}
+                  {/* Scope Blockers & Alignment Pills (Inline expandable detail, zero floating tooltips) */}
                   {scopeRisks.length > 0 && (
                     <div className="mt-3 space-y-2">
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {visibleRisks.map((risk) => {
+                          const isExpanded = expandedRiskId === risk.id;
                           const pillClasses =
                             risk.severity === "high"
-                              ? "border-rose-200/80 bg-[#FFF1F2] text-[#E11D48]"
+                              ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70"
                               : risk.severity === "medium"
-                                ? "border-amber-200/80 bg-[#FFFBEB] text-[#D97706]"
-                                : "border-emerald-200/80 bg-[#ECFDF5] text-[#059669]";
+                                ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70";
                           const dotClasses =
                             risk.severity === "high"
-                              ? "bg-[#E11D48]"
+                              ? "bg-rose-600"
                               : risk.severity === "medium"
-                                ? "bg-[#D97706]"
-                                : "bg-[#059669]";
+                                ? "bg-amber-600"
+                                : "bg-emerald-600";
                           return (
-                            <div
+                            <button
                               key={risk.id}
-                              title={risk.mitigation}
-                              className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${pillClasses}`}
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() =>
+                                setExpandedRiskId((prev) =>
+                                  prev === risk.id ? null : risk.id
+                                )
+                              }
+                              className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${pillClasses}`}
                             >
                               <span
                                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClasses}`}
                               />
                               <span className="truncate">{risk.title}</span>
-                            </div>
+                              {isExpanded ? (
+                                <ChevronUp className="h-3 w-3 shrink-0 opacity-75" />
+                              ) : (
+                                <ChevronDown className="h-3 w-3 shrink-0 opacity-75" />
+                              )}
+                            </button>
                           );
                         })}
 
@@ -1530,7 +1495,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setShowAllRisks((prev) => !prev)}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#18181B]"
+                            className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-medium text-[#334155] hover:text-[#0F172A]"
                           >
                             {showAllRisks ? (
                               <>
@@ -1540,13 +1505,22 @@ export default function App() {
                             ) : (
                               <>
                                 +{hiddenRiskCount} more{" "}
-                                {hiddenRiskCount === 1 ? "risk" : "risks"}
+                                {hiddenRiskCount === 1 ? "item" : "items"}
                                 <ChevronDown className="h-3 w-3" />
                               </>
                             )}
                           </button>
                         )}
                       </div>
+
+                      {expandedRiskId && (
+                        <div className="rounded-lg border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-2 text-[11px] leading-relaxed text-[#334155]">
+                          {
+                            scopeRisks.find((r) => r.id === expandedRiskId)
+                              ?.mitigation
+                          }
+                        </div>
+                      )}
                     </div>
                   )}
                 </section>

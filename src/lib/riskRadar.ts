@@ -39,13 +39,13 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-budget-timeline",
       severity: "high",
-      title: `High Risk: Unconfirmed ${missingParts.join(" & ")}`,
+      title: `Scope Blocker: Unconfirmed ${missingParts.join(" & ")}`,
       mitigation:
         "Lock numeric budget cap and target launch date before committing engineering capacity.",
     });
   }
 
-  // 2. High Risk: Conflicting Numbers / Signals Detected
+  // 2. Scope Blocker: Conflicting Numbers / Signals Detected
   const conflictReqs = brief.requirements.filter((r) =>
     r.verificationBadge.startsWith("Conflict detected")
   );
@@ -56,12 +56,12 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-conflicts",
       severity: "high",
-      title: "High Risk: Conflicting Numbers Detected",
+      title: "Scope Blocker: Conflicting Numbers Detected",
       mitigation: `Resolve contradictory signals in ${slots} with a single written client confirmation.`,
     });
   }
 
-  // 3. Medium Risk: Vague Requirements / Deliverables Downgraded
+  // 3. Needs Alignment: Vague Requirements / Deliverables Downgraded
   const vagueCount =
     brief.requirements.filter((r) =>
       r.verificationBadge.startsWith("Downgraded: Vague term")
@@ -74,7 +74,7 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-vague",
       severity: "medium",
-      title: `Medium Risk: ${vagueCount} Vague ${
+      title: `Needs Alignment: ${vagueCount} Vague ${
         vagueCount === 1 ? "Requirement" : "Requirements"
       } Downgraded`,
       mitigation:
@@ -82,7 +82,7 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     });
   }
 
-  // 4. Medium Risk: External Integration / Compliance Dependency
+  // 4. Needs Alignment: External Integration / Compliance Dependency
   const dependencyText = [
     brief.rawText,
     ...brief.requirements.map((r) => `${r.statement} ${r.exactQuote}`),
@@ -93,12 +93,12 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-external-dep",
       severity: "medium",
-      title: "Medium Risk: External Integration / Compliance Dependency",
+      title: "Needs Alignment: External Integration / Compliance Dependency",
       mitigation: `Confirm client credentials, sandbox access, and account ownership for ${depMatch[0]} before kickoff.`,
     });
   }
 
-  // 5. Medium Risk: Final Approval Owner Unconfirmed (if under 4 pills)
+  // 5. Needs Alignment: Final Approval Owner Unconfirmed (if under 4 pills)
   const ownerOpen = brief.missingSlots.some(
     (m) => m.slot === "approvalOwner" && !m.isResolved
   );
@@ -106,7 +106,7 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-approval-owner",
       severity: "medium",
-      title: "Medium Risk: Final Approval Owner Unconfirmed",
+      title: "Needs Alignment: Final Approval Owner Unconfirmed",
       mitigation:
         "Name a single stakeholder responsible for final deliverable sign-off to prevent review bottlenecks.",
     });
@@ -116,7 +116,7 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     risks.push({
       id: "risk-clear",
       severity: "low",
-      title: "Low Risk: Scope Grounded & Ready",
+      title: "Ready for Sign-Off: Scope Grounded",
       mitigation:
         "All core pillars, quotes, and constraints are verified with no open conflicts.",
     });
