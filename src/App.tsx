@@ -12,7 +12,6 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Header } from "./components/Header";
-import { SAMPLE_PRESETS } from "./lib/presets";
 import { InputPane, type HighlightTone } from "./components/InputPane";
 import { BucketSection } from "./components/BucketSection";
 import { MissingSlotsSection } from "./components/MissingSlotsSection";
@@ -374,12 +373,20 @@ export default function App() {
     addToast(`Loaded "${preset.label}" sample`, "info");
   };
 
-  const handleTrySaasMvpSample = () => {
-    if (isAnalyzingLockRef.current || isAnalyzing) return;
-    const saasPreset = SAMPLE_PRESETS[0];
-    if (!saasPreset) return;
-    const cachedSample = getCachedSampleExtraction(saasPreset.rawText);
-    setRawText(saasPreset.rawText);
+  const handleTrySamplePreset = async (preset: SamplePreset) => {
+    const now = Date.now();
+    if (
+      isAnalyzingLockRef.current ||
+      isAnalyzing ||
+      now - lastAnalyzeAtRef.current < 400
+    ) {
+      return;
+    }
+
+    lastAnalyzeAtRef.current = now;
+    isAnalyzingLockRef.current = true;
+    setIsAnalyzing(true);
+    setRawText(preset.rawText);
     setError(null);
     setPreflightNotice(null);
     setActiveSpan(null);
@@ -387,8 +394,31 @@ export default function App() {
     setActiveFilter("all");
     setShowAllRisks(false);
 
-    if (cachedSample) {
-      const verified = verifyBrief(saasPreset.rawText, cachedSample);
+    try {
+      const cachedSample = getCachedSampleExtraction(preset.rawText);
+      if (cachedSample) {
+        const verified = verifyBrief(preset.rawText, cachedSample);
+        setV1Brief(verified);
+        setV2Brief(null);
+        setBriefDelta(null);
+        setActiveBriefView("v1");
+        setActiveSourceOrigin("initial");
+        setViewMode("grounding");
+        setMobilePane("brief");
+        addToast(`"${preset.label}" extracted & verified`);
+        return;
+      }
+
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawText: preset.rawText }),
+      });
+      if (!response.ok) {
+        throw new Error(`Extraction failed (HTTP ${response.status}).`);
+      }
+      const payload = (await response.json()) as RawExtractionResponse;
+      const verified = verifyBrief(preset.rawText, payload);
       setV1Brief(verified);
       setV2Brief(null);
       setBriefDelta(null);
@@ -396,9 +426,14 @@ export default function App() {
       setActiveSourceOrigin("initial");
       setViewMode("grounding");
       setMobilePane("brief");
-      addToast("SaaS MVP brief extracted & verified");
-    } else {
-      setViewMode("edit");
+      addToast(`"${preset.label}" extracted & verified`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to analyze scenario."
+      );
+    } finally {
+      isAnalyzingLockRef.current = false;
+      setIsAnalyzing(false);
     }
   };
 
@@ -1236,7 +1271,7 @@ export default function App() {
             ) : !activeBrief ? (
               <EmptyStateBlueprint
                 isAnalyzing={isAnalyzing}
-                onTrySample={handleTrySaasMvpSample}
+                onTryPreset={handleTrySamplePreset}
               />
             ) : (
               <>

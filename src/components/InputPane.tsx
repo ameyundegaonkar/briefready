@@ -736,6 +736,10 @@ export function InputPane({
             <span className="font-mono tabular-nums text-[#64748B]">
               {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
             </span>
+            <span className="hidden text-[#E6E5E0] sm:inline">·</span>
+            <span className="hidden font-mono text-[10px] text-[#64748B] sm:inline">
+              .txt · .eml · .pdf
+            </span>
 
             {isOverLimit && (
               <button
