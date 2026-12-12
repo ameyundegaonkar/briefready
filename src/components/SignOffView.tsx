@@ -2,11 +2,14 @@ import { useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   CheckSquare,
+  Copy,
   ListChecks,
   Lock,
   Printer,
+  ShieldCheck,
   Square,
 } from "lucide-react";
 import type { SignOffPayload } from "../types/brief";
@@ -21,6 +24,9 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
   const [acknowledgedKeys, setAcknowledgedKeys] = useState<Set<string>>(
     () => new Set()
   );
+  const [approverName, setApproverName] = useState("");
+  const [approverRole, setApproverRole] = useState("");
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   const toggleAck = (key: string) => {
     setAcknowledgedKeys((prev) => {
@@ -301,6 +307,137 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                 </div>
               ))
             )}
+          </div>
+        </section>
+
+        {/* Approve Scope & Copy Confirmation Receipt */}
+        <section className="overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-sm print:border-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 bg-emerald-50/70 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                Approve Scope &amp; Copy Confirmation
+              </h2>
+            </div>
+
+            {totalChecklistItems > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const all = new Set<string>();
+                  payload.confirmedItems.forEach((_, idx) =>
+                    all.add(`conf-${idx}`)
+                  );
+                  payload.deliverables.forEach((_, idx) =>
+                    all.add(`deliv-${idx}`)
+                  );
+                  setAcknowledgedKeys(all);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 print:hidden"
+              >
+                <CheckSquare className="h-3 w-3" />
+                Check All Reviewed ({acknowledgedCount}/{totalChecklistItems})
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-4 p-4 sm:p-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:hidden">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                  Your Full Name *
+                </label>
+                <input
+                  type="text"
+                  value={approverName}
+                  onChange={(e) => setApproverName(e.target.value)}
+                  placeholder="e.g., Dr. Priya Nair"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                  Role / Title (optional)
+                </label>
+                <input
+                  type="text"
+                  value={approverRole}
+                  onChange={(e) => setApproverRole(e.target.value)}
+                  placeholder="e.g., Founder / Clinic Director"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                />
+              </div>
+            </div>
+
+            {(() => {
+              const trimmedName = approverName.trim();
+              const trimmedRole = approverRole.trim();
+              const approverLabel = trimmedName
+                ? trimmedRole
+                  ? `${trimmedName} (${trimmedRole})`
+                  : trimmedName
+                : "[Your Name]";
+              const formattedDate = new Date().toLocaleDateString("en-US", {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              });
+              const receiptText = `SCOPE APPROVED: ${payload.projectTitle} | Verified Pillars: ${payload.verifiedPillarsCount}/${payload.totalPillars} | Reviewed Items: ${acknowledgedCount}/${totalChecklistItems} | Approved by: ${approverLabel} on ${formattedDate}`;
+
+              const handleCopyReceipt = async () => {
+                if (!trimmedName) return;
+                try {
+                  await navigator.clipboard.writeText(receiptText);
+                } catch {
+                  const ta = document.createElement("textarea");
+                  ta.value = receiptText;
+                  ta.style.position = "fixed";
+                  ta.style.opacity = "0";
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand("copy");
+                  document.body.removeChild(ta);
+                }
+                setCopiedReceipt(true);
+                window.setTimeout(() => setCopiedReceipt(false), 2200);
+              };
+
+              return (
+                <>
+                  <div className="rounded-lg border border-slate-200 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-emerald-300">
+                    {receiptText}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+                    <span className="text-[11px] text-slate-500">
+                      {trimmedName
+                        ? "Ready to copy and paste back into WhatsApp, Slack, or email."
+                        : "Enter your name above to enable the approval receipt."}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={!trimmedName}
+                      onClick={handleCopyReceipt}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    >
+                      {copiedReceipt ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          Confirmation Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy Approval Receipt
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </section>
       </main>

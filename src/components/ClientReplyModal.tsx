@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  Check,
+  ChevronDown,
   GitCompareArrows,
   Loader2,
+  Sparkles,
   Upload,
   X,
 } from "lucide-react";
 import { normalizeLineEndings, parseBriefFile } from "../lib/fileParsers";
+import {
+  getRecommendedSampleReply,
+  SAMPLE_CLIENT_REPLIES,
+  type SampleReplyPreset,
+} from "../lib/sampleCache";
+import type { VerifiedBrief } from "../types/brief";
 
 interface ClientReplyModalProps {
   isOpen: boolean;
-  projectTitle: string;
+  v1Brief: VerifiedBrief;
   isSyncing: boolean;
   error: string | null;
   onClose: () => void;
@@ -19,7 +28,7 @@ interface ClientReplyModalProps {
 
 export function ClientReplyModal({
   isOpen,
-  projectTitle,
+  v1Brief,
   isSyncing,
   error,
   onClose,
@@ -28,18 +37,40 @@ export function ClientReplyModal({
   const [replyText, setReplyText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
   const [isParsingFile, setIsParsingFile] = useState(false);
+  const [isPresetMenuOpen, setIsPresetMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const presetMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const recommendedPreset = getRecommendedSampleReply(v1Brief);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSyncing) {
-        onClose();
+      if (e.key === "Escape") {
+        if (isPresetMenuOpen) {
+          setIsPresetMenuOpen(false);
+        } else if (!isSyncing) {
+          onClose();
+        }
       }
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
-  }, [isOpen, isSyncing, onClose]);
+  }, [isOpen, isSyncing, isPresetMenuOpen, onClose]);
+
+  useEffect(() => {
+    if (!isPresetMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        presetMenuRef.current &&
+        !presetMenuRef.current.contains(e.target as Node)
+      ) {
+        setIsPresetMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [isPresetMenuOpen]);
 
   if (!isOpen) return null;
 
@@ -56,6 +87,12 @@ export function ClientReplyModal({
     } finally {
       setIsParsingFile(false);
     }
+  };
+
+  const applySampleReply = (preset: SampleReplyPreset) => {
+    setFileError(null);
+    setReplyText(preset.replyText);
+    setIsPresetMenuOpen(false);
   };
 
   return (
@@ -81,12 +118,12 @@ export function ClientReplyModal({
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
-              Paste or upload the client&apos;s follow-up message for{" "}
+              Paste, upload, or load a sample follow-up reply for{" "}
               <span className="font-semibold text-slate-700">
-                {projectTitle}
+                {v1Brief.projectTitle}
               </span>
-              . Every resolved pillar and updated scope item is verified against
-              exact character offsets in the reply.
+              . Every resolved pillar and updated item is verified against exact
+              character offsets in the reply.
             </p>
           </div>
           <button
@@ -101,14 +138,85 @@ export function ClientReplyModal({
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
-          {/* Upload bar */}
+          {/* Action bar: Sample Client Reply + File Upload */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3.5 py-2.5">
-            <span className="text-xs text-slate-600">
-              Have a reply saved as <code className="font-mono">.txt</code>,{" "}
-              <code className="font-mono">.eml</code>, or{" "}
-              <code className="font-mono">.pdf</code>?
-            </span>
-            <div>
+            <div ref={presetMenuRef} className="relative flex items-center">
+              <div className="inline-flex rounded-lg border border-indigo-200 bg-white shadow-2xs">
+                <button
+                  type="button"
+                  disabled={isSyncing || isParsingFile}
+                  onClick={() => applySampleReply(recommendedPreset)}
+                  title={recommendedPreset.description}
+                  className="inline-flex items-center gap-1.5 rounded-l-lg px-2.5 py-1 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                  Load Sample Client Reply
+                </button>
+                <button
+                  type="button"
+                  disabled={isSyncing || isParsingFile}
+                  aria-label="Choose a sample client reply preset"
+                  aria-expanded={isPresetMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setIsPresetMenuOpen((open) => !open)}
+                  className="inline-flex items-center rounded-r-lg border-l border-indigo-200 px-1.5 py-1 text-indigo-600 transition-colors hover:bg-indigo-50 disabled:opacity-50"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {isPresetMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                >
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Sample Client Reply Presets
+                  </div>
+                  {SAMPLE_CLIENT_REPLIES.map((preset) => {
+                    const isRecommended = preset.id === recommendedPreset.id;
+                    const isLoaded = replyText === preset.replyText;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => applySampleReply(preset)}
+                        className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                          isLoaded
+                            ? "bg-indigo-50/90 text-indigo-950"
+                            : "text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-semibold">
+                              {preset.label}
+                            </span>
+                            {isRecommended && (
+                              <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-indigo-700">
+                                Match
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                            {preset.description}
+                          </p>
+                        </div>
+                        {isLoaded && (
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="hidden text-[11px] text-slate-500 sm:inline">
+                or upload <code className="font-mono">.txt/.eml/.pdf</code>
+              </span>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -150,7 +258,7 @@ export function ClientReplyModal({
             rows={10}
             value={replyText}
             onChange={(e) => setReplyText(normalizeLineEndings(e.target.value))}
-            placeholder={`Example:\n"Approved budget is ₹45,000 fixed. Launch date is December 18, and Priya Sharma will handle final sign-off. Also please include WordPress CMS so our team can edit copy."`}
+            placeholder={`Paste the client's reply here, or click "Load Sample Client Reply" above...`}
             className="w-full rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 font-mono text-xs leading-relaxed text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
           />
         </div>

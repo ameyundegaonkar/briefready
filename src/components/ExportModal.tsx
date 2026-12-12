@@ -22,11 +22,12 @@ import { getSelectedQuestions } from "../lib/questions";
 import { buildSignOffUrl, encodeSignOffHash } from "../lib/signoffCodec";
 import { PrintableBrief } from "./PrintableBrief";
 
-type ExportTab = "markdown" | "followup" | "print";
+export type ExportTab = "markdown" | "followup" | "print";
 
 interface ExportModalProps {
   isOpen: boolean;
   brief: VerifiedBrief;
+  initialTab?: ExportTab;
   onClose: () => void;
   onNotify: (message: string, tone?: "success" | "info" | "error") => void;
 }
@@ -63,12 +64,19 @@ async function copyText(text: string): Promise<boolean> {
 export function ExportModal({
   isOpen,
   brief,
+  initialTab = "markdown",
   onClose,
   onNotify,
 }: ExportModalProps) {
-  const [activeTab, setActiveTab] = useState<ExportTab>("markdown");
+  const [activeTab, setActiveTab] = useState<ExportTab>(initialTab);
   const [followUpTone, setFollowUpTone] = useState<FollowUpTone>("whatsapp");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
     if (!isOpen) return;

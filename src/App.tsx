@@ -3,7 +3,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   GitCompareArrows,
+  Link2,
   Lock,
+  MessageSquareText,
+  ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 import { Header } from "./components/Header";
 import { InputPane, type HighlightTone } from "./components/InputPane";
@@ -14,7 +18,7 @@ import { DeliverablesChecklist } from "./components/DeliverablesChecklist";
 import { QuestionsPanel } from "./components/QuestionsPanel";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
 import { EmptyStateBlueprint } from "./components/EmptyStateBlueprint";
-import { ExportModal } from "./components/ExportModal";
+import { ExportModal, type ExportTab } from "./components/ExportModal";
 import { ClientReplyModal } from "./components/ClientReplyModal";
 import { DiffView } from "./components/DiffView";
 import { SignOffView } from "./components/SignOffView";
@@ -26,14 +30,22 @@ import {
 } from "./components/ToastContainer";
 import { findQuoteSpan, verifyBrief } from "./lib/verifier";
 import { checkInputPreflight, MAX_BRIEF_CHARS } from "./lib/inputGuard";
-import { getCachedSampleExtraction } from "./lib/sampleCache";
+import {
+  getCachedSampleExtraction,
+  getCachedSampleReplyExtraction,
+} from "./lib/sampleCache";
 import { evaluateDomainChecks } from "./lib/projectProfiles";
 import { syncClientReply } from "./lib/replySync";
 import { buildQuestionsList } from "./lib/questions";
 import { getBriefReadinessMetrics } from "./lib/summaryFormatter";
-import { decodeSignOffHash, hasSignOffHash } from "./lib/signoffCodec";
+import {
+  buildSignOffUrl,
+  decodeSignOffHash,
+  hasSignOffHash,
+} from "./lib/signoffCodec";
 import type { SamplePreset } from "./lib/presets";
 import {
+  CORE_SLOT_LABELS,
   CORE_SLOTS,
   PROJECT_TYPES,
   REQUIREMENT_SLOTS,
@@ -281,6 +293,8 @@ export default function App() {
   const [replyError, setReplyError] = useState<string | null>(null);
   const [preflightNotice, setPreflightNotice] = useState<string | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [exportInitialTab, setExportInitialTab] =
+    useState<ExportTab>("markdown");
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(
     () => !hasSignOffHash(window.location.hash) && !hasSeenTour()
@@ -517,6 +531,21 @@ export default function App() {
   const handleSubmitClientReply = async (replyText: string) => {
     if (!v1Brief) return;
     setReplyError(null);
+
+    const cachedReply = getCachedSampleReplyExtraction(replyText);
+    if (cachedReply) {
+      const synced = syncClientReply(v1Brief, replyText, cachedReply);
+      setV2Brief(synced.v2Brief);
+      setBriefDelta(synced.delta);
+      setActiveBriefView("diff");
+      setActiveSourceOrigin("reply");
+      setActiveSpan(null);
+      setViewMode("grounding");
+      setIsReplyModalOpen(false);
+      addToast("Client reply verified & v2 brief synced (sample reply)");
+      return;
+    }
+
     setIsSyncingReply(true);
 
     try {
@@ -980,6 +1009,60 @@ export default function App() {
     activeBrief.requirements.length === 0 &&
     activeBrief.deliverables.length === 0;
 
+  const criticalBlockingLabels: string[] = [];
+  if (activeBrief) {
+    const blockingSet = new Set<string>();
+    const criticalSlots = new Set<CoreSlot>([
+      "budget",
+      "timeline",
+      "deliverables",
+    ]);
+
+    for (const m of activeBrief.missingSlots) {
+      if (!m.isResolved && criticalSlots.has(m.slot)) {
+        blockingSet.add(m.label);
+      }
+    }
+    for (const r of activeBrief.requirements) {
+      const isConflict = r.verificationBadge.startsWith("Conflict detected");
+      const isCriticalUnclear =
+        r.status === "unclear" &&
+        r.slot !== "other" &&
+        criticalSlots.has(r.slot);
+      if (isConflict || isCriticalUnclear) {
+        const label =
+          r.slot === "other" ? "Additional Scope" : CORE_SLOT_LABELS[r.slot];
+        blockingSet.add(label);
+      }
+    }
+    criticalBlockingLabels.push(...blockingSet);
+  }
+  const criticalDecisionsNeeded = criticalBlockingLabels.length;
+
+  const handleOpenExport = (tab: ExportTab = "markdown") => {
+    setExportInitialTab(tab);
+    setIsExportOpen(true);
+  };
+
+  const handleCopyQuickSignOffLink = async () => {
+    if (!activeBrief) return;
+    const url = buildSignOffUrl(activeBrief);
+    try {
+      await navigator.clipboard.writeText(url);
+      addToast("Shareable sign-off link copied");
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      addToast("Shareable sign-off link copied");
+    }
+  };
+
   return (
     <>
       <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-slate-900 print:hidden">
@@ -988,7 +1071,7 @@ export default function App() {
           verifiedBrief={activeBrief}
           isAnalyzing={isAnalyzing}
           onReset={handleReset}
-          onOpenExport={() => setIsExportOpen(true)}
+          onOpenExport={() => handleOpenExport("markdown")}
           onOpenTour={() => setIsTourOpen(true)}
         />
 
@@ -1031,6 +1114,76 @@ export default function App() {
               <EmptyStateBlueprint />
             ) : (
               <>
+                {/* Kickoff Readiness Gate Banner */}
+                {criticalDecisionsNeeded > 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-3 shadow-xs">
+                    <div className="flex items-start gap-2.5">
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                      <div>
+                        <p className="text-xs font-bold text-rose-950">
+                          Kickoff Blocked — {criticalDecisionsNeeded} Critical{" "}
+                          {criticalDecisionsNeeded === 1
+                            ? "Decision"
+                            : "Decisions"}{" "}
+                          Needed
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-rose-800">
+                          Unresolved:{" "}
+                          <span className="font-semibold">
+                            {criticalBlockingLabels.join(", ")}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyError(null);
+                          setIsReplyModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-800 shadow-2xs transition-colors hover:bg-rose-50"
+                      >
+                        <GitCompareArrows className="h-3.5 w-3.5" />
+                        Client Reply Re-Sync
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenExport("followup")}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-rose-500"
+                      >
+                        <MessageSquareText className="h-3.5 w-3.5" />
+                        Export Questions
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/90 px-4 py-3 shadow-xs">
+                    <div className="flex items-start gap-2.5">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <div>
+                        <p className="text-xs font-bold text-emerald-950">
+                          Ready for Kickoff — Scope Verified
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-emerald-800">
+                          Budget, Timeline, and Core Deliverables are grounded
+                          with zero conflicts.
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyQuickSignOffLink}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-emerald-500"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      Copy Sign-Off Link
+                    </button>
+                  </div>
+                )}
+
                 {/* Dynamic Scope Risk Banner (Single Export CTA lives in Header) */}
                 <div
                   className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5 shadow-sm ${
@@ -1427,6 +1580,7 @@ export default function App() {
           <ExportModal
             isOpen={isExportOpen}
             brief={activeBrief}
+            initialTab={exportInitialTab}
             onClose={() => setIsExportOpen(false)}
             onNotify={addToast}
           />
@@ -1435,7 +1589,7 @@ export default function App() {
         {v1Brief && (
           <ClientReplyModal
             isOpen={isReplyModalOpen}
-            projectTitle={v1Brief.projectTitle}
+            v1Brief={v1Brief}
             isSyncing={isSyncingReply}
             error={replyError}
             onClose={() => setIsReplyModalOpen(false)}
