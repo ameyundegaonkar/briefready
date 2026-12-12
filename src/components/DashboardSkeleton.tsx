@@ -21,14 +21,13 @@ export function DashboardSkeleton() {
 
   return (
     <div aria-label="Analyzing client brief" className="space-y-4">
-      {/* 3-Stage Deterministic Progress Indicator */}
-      <div className="rounded-lg border border-[#E2E8F0] bg-white p-4">
+      <div className="rounded-xl border border-[#E6E5E0] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-900">
-            Running Deterministic Verification Pipeline
+          <span className="text-xs font-semibold text-[#18181B]">
+            Verifying Scope &amp; Source Offsets
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-slate-500">
-            Stage {stageIndex + 1}/3
+          <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
+            {stageIndex + 1}/3
           </span>
         </div>
 
@@ -39,20 +38,20 @@ export function DashboardSkeleton() {
             return (
               <div
                 key={label}
-                className={`flex items-center gap-2.5 rounded-md border px-3 py-2 text-xs transition-colors ${
+                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs transition-colors ${
                   isComplete
-                    ? "border-emerald-200 bg-emerald-50/60 text-emerald-800"
+                    ? "border-emerald-200/80 bg-[#ECFDF5] text-[#059669]"
                     : isActive
-                      ? "border-blue-200 bg-blue-50/60 font-medium text-blue-900"
-                      : "border-slate-100 bg-slate-50/50 text-slate-400"
+                      ? "border-[#18181B]/20 bg-[#FAF9F6] font-medium text-[#18181B]"
+                      : "border-[#E6E5E0]/70 bg-white text-[#64748B]/60"
                 }`}
               >
                 {isComplete ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
                 ) : isActive ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#18181B]" />
                 ) : (
-                  <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-300 bg-white" />
+                  <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-[#E6E5E0] bg-white" />
                 )}
                 <span>{label}</span>
               </div>
@@ -61,20 +60,19 @@ export function DashboardSkeleton() {
         </div>
       </div>
 
-      {/* Skeleton Cards */}
       <div className="animate-pulse space-y-4">
         {[1, 2].map((idx) => (
           <div
             key={idx}
-            className="rounded-lg border border-[#E2E8F0] bg-white p-4"
+            className="rounded-xl border border-[#E6E5E0] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
           >
-            <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
-              <div className="h-4 w-40 rounded bg-slate-200" />
-              <div className="h-5 w-12 rounded-full bg-slate-100" />
+            <div className="mb-3 flex items-center justify-between border-b border-[#E6E5E0]/70 pb-2.5">
+              <div className="h-4 w-36 rounded bg-zinc-200" />
+              <div className="h-5 w-10 rounded-full bg-zinc-100" />
             </div>
             <div className="space-y-2.5">
-              <div className="h-12 w-full rounded-md bg-slate-100" />
-              <div className="h-12 w-full rounded-md bg-slate-50" />
+              <div className="h-11 w-full rounded-lg bg-[#FAF9F6]" />
+              <div className="h-11 w-full rounded-lg bg-[#FAF9F6]" />
             </div>
           </div>
         ))}

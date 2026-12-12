@@ -1,17 +1,15 @@
+import { useState } from "react";
 import {
+  Check,
   ExternalLink,
   GitCompareArrows,
-  HelpCircle,
+  Link2,
+  Pencil,
   RotateCcw,
   Send,
 } from "lucide-react";
 import { CattoMark } from "./BrandLogo";
-import {
-  CORE_SLOT_LABELS,
-  CORE_SLOTS,
-  type CoreSlot,
-  type VerifiedBrief,
-} from "../types/brief";
+import type { VerifiedBrief } from "../types/brief";
 
 export type BriefVersionView = "v1" | "v2" | "diff";
 
@@ -22,11 +20,12 @@ interface HeaderProps {
   activeBriefView: BriefVersionView;
   isAnalyzing: boolean;
   onChangeBriefView: (view: BriefVersionView) => void;
+  onUpdateProjectTitle: (nextTitle: string) => void;
   onOpenReplyModal: () => void;
   onOpenSignOff: () => void;
+  onCopySignOffLink: () => Promise<void> | void;
   onReset: () => void;
   onOpenExport: () => void;
-  onOpenTour: () => void;
 }
 
 export function Header({
@@ -36,116 +35,124 @@ export function Header({
   activeBriefView,
   isAnalyzing,
   onChangeBriefView,
+  onUpdateProjectTitle,
   onOpenReplyModal,
   onOpenSignOff,
+  onCopySignOffLink,
   onReset,
   onOpenExport,
-  onOpenTour,
 }: HeaderProps) {
-  const unresolvedSlotSet = new Set<CoreSlot>(
-    verifiedBrief
-      ? verifiedBrief.missingSlots
-          .filter((m) => !m.isResolved)
-          .map((m) => m.slot)
-      : CORE_SLOTS
-  );
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
 
-  const verifiedPillarsCount = CORE_SLOTS.length - unresolvedSlotSet.size;
-  const unclearCount = verifiedBrief
-    ? verifiedBrief.requirements.filter((r) => r.status === "unclear").length
-    : 0;
+  const startEditingTitle = () => {
+    if (!verifiedBrief) return;
+    setDraftTitle(verifiedBrief.projectTitle);
+    setIsEditingTitle(true);
+  };
+
+  const commitTitle = () => {
+    const trimmed = draftTitle.trim();
+    if (trimmed && verifiedBrief && trimmed !== verifiedBrief.projectTitle) {
+      onUpdateProjectTitle(trimmed);
+    }
+    setIsEditingTitle(false);
+  };
+
+  const handleCopyLink = async () => {
+    await onCopySignOffLink();
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white print:hidden">
-      <div className="mx-auto flex min-h-[56px] max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
-        {/* Left: Mark + BriefReady + Active Project Title & Type Badge */}
-        <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-30 border-b border-[#E6E5E0] bg-white/95 backdrop-blur print:hidden">
+      <div className="mx-auto flex min-h-[56px] max-w-[1520px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
+        {/* Left: Minimal Mark + Editable Project Title */}
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex items-center gap-2">
             <CattoMark className="h-7 w-7 shrink-0" />
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-semibold tracking-tight text-slate-900">
-                BriefReady
-              </span>
-              <span className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-500 sm:inline-block">
-                by Catto
-              </span>
-            </div>
+            <span className="text-sm font-semibold tracking-tight text-[#18181B]">
+              BriefReady
+            </span>
           </div>
 
-          {verifiedBrief ? (
+          {verifiedBrief && (
             <>
-              <span className="hidden h-4 w-px bg-slate-200 sm:inline-block" />
-              <div className="hidden min-w-0 items-center gap-2 sm:flex">
-                <span className="max-w-[180px] truncate text-xs font-medium text-slate-800 xl:max-w-[240px]">
-                  {verifiedBrief.projectTitle}
-                </span>
-                <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                  {verifiedBrief.projectType ?? "General Software"}
-                </span>
-                <span
-                  className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
-                    verifiedPillarsCount === CORE_SLOTS.length &&
-                    unclearCount === 0
-                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
-                      : "bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200"
-                  }`}
-                  title={`${verifiedPillarsCount}/${CORE_SLOTS.length} core pillars verified`}
-                >
-                  {verifiedPillarsCount}/{CORE_SLOTS.length}
-                </span>
+              <span className="hidden h-4 w-px bg-[#E6E5E0] sm:inline-block" />
+              <div className="hidden min-w-0 items-center sm:flex">
+                {isEditingTitle ? (
+                  <input
+                    type="text"
+                    autoFocus
+                    value={draftTitle}
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    onBlur={commitTitle}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        commitTitle();
+                      } else if (e.key === "Escape") {
+                        setIsEditingTitle(false);
+                      }
+                    }}
+                    aria-label="Edit project title"
+                    className="w-52 rounded-md border border-[#E6E5E0] bg-[#FAF9F6] px-2 py-1 text-xs font-medium text-[#18181B] focus:border-[#18181B] focus:bg-white focus:outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={startEditingTitle}
+                    title="Click to edit project title"
+                    className="group inline-flex max-w-[240px] items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6]"
+                  >
+                    <span className="truncate">
+                      {verifiedBrief.projectTitle}
+                    </span>
+                    <Pencil className="h-3 w-3 shrink-0 text-[#64748B] opacity-0 transition-opacity group-hover:opacity-100" />
+                  </button>
+                )}
               </div>
             </>
-          ) : (
-            <div className="hidden items-center gap-1.5 md:flex">
-              <span className="h-4 w-px bg-slate-200" />
-              <div
-                className="flex items-center gap-1"
-                aria-label="Core pillars progress"
-              >
-                {CORE_SLOTS.map((slot) => (
-                  <span
-                    key={slot}
-                    title={CORE_SLOT_LABELS[slot]}
-                    className="h-1.5 w-4 rounded-full bg-slate-200"
-                  />
-                ))}
-              </div>
-              <span className="font-mono text-[11px] tabular-nums text-slate-500">
-                0/{CORE_SLOTS.length}
-              </span>
-            </div>
           )}
         </div>
 
-        {/* Center: Segmented View Switcher (v1 Brief | v2 Updated | v1 -> v2 Diff) */}
-        {hasV2 && (
+        {/* Center: Segmented Pill Switcher (Appears smoothly once analyzed) */}
+        {verifiedBrief && (
           <div
             role="tablist"
             aria-label="Brief version switcher"
-            className="inline-flex rounded-md border border-[#E2E8F0] bg-slate-50 p-0.5"
+            className="hidden items-center rounded-full border border-[#E6E5E0] bg-[#FAF9F6] p-0.5 transition-opacity md:inline-flex"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeBriefView === "v1"}
               onClick={() => onChangeBriefView("v1")}
-              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 activeBriefView === "v1"
-                  ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                  : "text-[#64748B] hover:text-[#18181B]"
               }`}
             >
-              v1 Brief
+              Brief
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeBriefView === "v2"}
+              disabled={!hasV2}
+              title={
+                hasV2
+                  ? "View updated v2 brief"
+                  : "Sync a client reply to unlock v2 Updated"
+              }
               onClick={() => onChangeBriefView("v2")}
-              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 activeBriefView === "v2"
-                  ? "bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                  : "text-[#64748B] hover:text-[#18181B]"
               }`}
             >
               v2 Updated
@@ -154,20 +161,25 @@ export function Header({
               type="button"
               role="tab"
               aria-selected={activeBriefView === "diff"}
+              disabled={!hasV2}
+              title={
+                hasV2
+                  ? "View v1 to v2 scope delta"
+                  : "Sync a client reply to unlock v1 → v2 Diff"
+              }
               onClick={() => onChangeBriefView("diff")}
-              className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 activeBriefView === "diff"
-                  ? "bg-blue-600 text-white shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[#18181B] text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                  : "text-[#64748B] hover:text-[#18181B]"
               }`}
             >
-              <GitCompareArrows className="h-3 w-3" />
               v1 → v2 Diff
             </button>
           </div>
         )}
 
-        {/* Right: Primary Actions */}
+        {/* Right: Clean, Compact Action Buttons */}
         <div className="flex flex-wrap items-center gap-1.5">
           {verifiedBrief && (
             <>
@@ -175,9 +187,9 @@ export function Header({
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onOpenReplyModal}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-40"
               >
-                <GitCompareArrows className="h-3.5 w-3.5 text-blue-600" />
+                <GitCompareArrows className="h-3.5 w-3.5 text-[#64748B]" />
                 <span className="hidden sm:inline">Reply Re-Sync</span>
                 <span className="sm:hidden">Reply</span>
               </button>
@@ -186,42 +198,52 @@ export function Header({
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onOpenSignOff}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-40"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
+                <ExternalLink className="h-3.5 w-3.5 text-[#059669]" />
                 <span className="hidden sm:inline">Open Sign-Off</span>
                 <span className="sm:hidden">Sign-Off</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isAnalyzing}
+                onClick={() => void handleCopyLink()}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-40"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#059669]" />
+                    <span className="hidden md:inline">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5 text-[#64748B]" />
+                    <span className="hidden md:inline">Copy Link</span>
+                  </>
+                )}
               </button>
             </>
           )}
 
-          <button
-            type="button"
-            onClick={onOpenTour}
-            title="Quick product tour"
-            className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-          >
-            <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
-            <span className="hidden xl:inline">Tour</span>
-          </button>
+          {(rawText.length > 0 || verifiedBrief !== null) && (
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={onReset}
+              title="Reset workspace"
+              aria-label="Reset workspace"
+              className="inline-flex items-center justify-center rounded-full border border-[#E6E5E0] bg-white p-1.5 text-[#64748B] transition-colors hover:border-rose-200 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
 
           <button
             type="button"
-            disabled={isAnalyzing || (!rawText && !verifiedBrief)}
-            onClick={onReset}
-            title="Reset workspace"
-            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-rose-100 disabled:bg-rose-50/40 disabled:text-rose-300"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Reset</span>
-          </button>
-
-          <button
-            type="button"
-            data-tour="export-cta"
             disabled={!verifiedBrief || isAnalyzing}
             onClick={onOpenExport}
-            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
           >
             <Send className="h-3.5 w-3.5" />
             Export

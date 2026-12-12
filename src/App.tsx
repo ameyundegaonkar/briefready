@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   GitCompareArrows,
-  Link2,
   Lock,
   MessageSquareText,
-  Radar,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { Header } from "./components/Header";
-import { DemoGuideStrip } from "./components/DemoGuideStrip";
 import { SAMPLE_PRESETS } from "./lib/presets";
 import { InputPane, type HighlightTone } from "./components/InputPane";
 import { BucketSection } from "./components/BucketSection";
@@ -27,7 +26,6 @@ import { ClientReplyModal } from "./components/ClientReplyModal";
 import { DiffView } from "./components/DiffView";
 import { SignOffView } from "./components/SignOffView";
 import { PrintableBrief } from "./components/PrintableBrief";
-import { ProductTour } from "./components/ProductTour";
 import {
   ToastContainer,
   type ToastMessage,
@@ -66,15 +64,6 @@ import {
 } from "./types/brief";
 
 const STORAGE_KEY = "briefready_workspace_v1";
-const TOUR_STORAGE_KEY = "briefready_tour_seen";
-
-function hasSeenTour(): boolean {
-  try {
-    return window.localStorage.getItem(TOUR_STORAGE_KEY) === "true";
-  } catch {
-    return true;
-  }
-}
 
 type FilterTab = "all" | "confirmed" | "unclear" | "missing";
 type BriefVersionView = "v1" | "v2" | "diff";
@@ -301,12 +290,11 @@ export default function App() {
   const [exportInitialTab, setExportInitialTab] =
     useState<ExportTab>("markdown");
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
-  const [isTourOpen, setIsTourOpen] = useState(
-    () => !hasSignOffHash(window.location.hash) && !hasSeenTour()
-  );
-  const [showDemoGuide, setShowDemoGuide] = useState(true);
+  const [showAllRisks, setShowAllRisks] = useState(false);
   const [mobilePane, setMobilePane] = useState<"input" | "brief">("input");
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const isAnalyzingLockRef = useRef(false);
+  const lastAnalyzeAtRef = useRef(0);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -329,15 +317,6 @@ export default function App() {
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const handleCloseTour = useCallback(() => {
-    setIsTourOpen(false);
-    try {
-      window.localStorage.setItem(TOUR_STORAGE_KEY, "true");
-    } catch {
-      // Ignore storage errors cleanly.
-    }
   }, []);
 
   useEffect(() => {
@@ -378,6 +357,7 @@ export default function App() {
   );
 
   const handleSelectPreset = (preset: SamplePreset) => {
+    if (isAnalyzingLockRef.current || isAnalyzing) return;
     setRawText(preset.rawText);
     setV1Brief(null);
     setV2Brief(null);
@@ -387,10 +367,39 @@ export default function App() {
     setActiveSpan(null);
     setFocusedCardId(null);
     setActiveFilter("all");
+    setShowAllRisks(false);
     setViewMode("edit");
     setError(null);
     setPreflightNotice(null);
     addToast(`Loaded "${preset.label}" sample`, "info");
+  };
+
+  const handleTrySaasMvpSample = () => {
+    if (isAnalyzingLockRef.current || isAnalyzing) return;
+    const saasPreset = SAMPLE_PRESETS[0];
+    if (!saasPreset) return;
+    const cachedSample = getCachedSampleExtraction(saasPreset.rawText);
+    setRawText(saasPreset.rawText);
+    setError(null);
+    setPreflightNotice(null);
+    setActiveSpan(null);
+    setFocusedCardId(null);
+    setActiveFilter("all");
+    setShowAllRisks(false);
+
+    if (cachedSample) {
+      const verified = verifyBrief(saasPreset.rawText, cachedSample);
+      setV1Brief(verified);
+      setV2Brief(null);
+      setBriefDelta(null);
+      setActiveBriefView("v1");
+      setActiveSourceOrigin("initial");
+      setViewMode("grounding");
+      setMobilePane("brief");
+      addToast("SaaS MVP brief extracted & verified");
+    } else {
+      setViewMode("edit");
+    }
   };
 
   const handleReset = () => {
@@ -453,6 +462,14 @@ export default function App() {
   };
 
   const handleAnalyze = async () => {
+    const now = Date.now();
+    if (
+      isAnalyzingLockRef.current ||
+      now - lastAnalyzeAtRef.current < 400
+    ) {
+      return;
+    }
+
     setError(null);
     setPreflightNotice(null);
 
@@ -464,28 +481,30 @@ export default function App() {
       return;
     }
 
-    // Use client-side sample cache when analyzing a built-in preset
-    const cachedSample = getCachedSampleExtraction(rawText);
-    if (cachedSample) {
-      const verified = verifyBrief(rawText, cachedSample);
-      setV1Brief(verified);
-      setV2Brief(null);
-      setBriefDelta(null);
-      setActiveBriefView("v1");
-      setActiveSourceOrigin("initial");
-      setActiveFilter("all");
-      setActiveSpan(null);
-      setViewMode("grounding");
-      setMobilePane("brief");
-      addToast("Brief extracted & verified (cached sample)");
-      return;
-    }
-
+    lastAnalyzeAtRef.current = now;
+    isAnalyzingLockRef.current = true;
     setIsAnalyzing(true);
     setActiveSpan(null);
     setFocusedCardId(null);
+    setShowAllRisks(false);
 
     try {
+      // Use client-side sample cache when analyzing a built-in preset
+      const cachedSample = getCachedSampleExtraction(rawText);
+      if (cachedSample) {
+        const verified = verifyBrief(rawText, cachedSample);
+        setV1Brief(verified);
+        setV2Brief(null);
+        setBriefDelta(null);
+        setActiveBriefView("v1");
+        setActiveSourceOrigin("initial");
+        setActiveFilter("all");
+        setViewMode("grounding");
+        setMobilePane("brief");
+        addToast("Brief extracted & verified (cached sample)");
+        return;
+      }
+
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -533,6 +552,7 @@ export default function App() {
           : "Unable to analyze brief. Please try again.";
       setError(message);
     } finally {
+      isAnalyzingLockRef.current = false;
       setIsAnalyzing(false);
     }
   };
@@ -1098,23 +1118,24 @@ export default function App() {
     setMobilePane("brief");
   };
 
-  const handleDemoStep1 = () => {
-    setMobilePane("input");
-    if (rawText.trim().length > 0 && !isAnalyzing) {
-      void handleAnalyze();
-      return;
-    }
-    if (SAMPLE_PRESETS[0]) {
-      handleSelectPreset(SAMPLE_PRESETS[0]);
-      setViewMode("edit");
-    }
+  const handleUpdateProjectTitle = (nextTitle: string) => {
+    updateActiveBrief((prev) => ({
+      ...prev,
+      projectTitle: nextTitle,
+    }));
+    addToast("Project title updated", "info");
   };
 
   const scopeRisks = activeBrief ? analyzeScopeRisks(activeBrief) : [];
+  const visibleRisks = showAllRisks ? scopeRisks : scopeRisks.slice(0, 2);
+  const hiddenRiskCount = Math.max(0, scopeRisks.length - 2);
+  const verifiedPillarsCount = activeBrief
+    ? CORE_SLOTS.length - openMissingCount
+    : 0;
 
   return (
     <>
-      <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-[#0F172A] print:hidden">
+      <div className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-[#18181B] print:hidden">
         <Header
           rawText={rawText}
           verifiedBrief={activeBrief}
@@ -1122,67 +1143,54 @@ export default function App() {
           activeBriefView={activeBriefView}
           isAnalyzing={isAnalyzing}
           onChangeBriefView={handleChangeBriefView}
+          onUpdateProjectTitle={handleUpdateProjectTitle}
           onOpenReplyModal={handleOpenReplyModal}
           onOpenSignOff={handleOpenQuickSignOffTab}
+          onCopySignOffLink={handleCopyQuickSignOffLink}
           onReset={handleReset}
           onOpenExport={() => handleOpenExport("markdown")}
-          onOpenTour={() => setIsTourOpen(true)}
         />
 
-        {showDemoGuide && (
-          <DemoGuideStrip
-            hasBrief={Boolean(v1Brief)}
-            hasSyncedReply={Boolean(v2Brief && briefDelta)}
-            isReadyForSignOff={Boolean(
-              activeBrief && criticalDecisionsNeeded === 0
-            )}
-            onStep1={handleDemoStep1}
-            onStep2={handleOpenReplyModal}
-            onStep3={handleOpenQuickSignOffTab}
-            onDismiss={() => setShowDemoGuide(false)}
-          />
-        )}
-
         {/* Mobile / Tablet Pane Switcher (<1024px) */}
-        <div className="mx-auto max-w-[1600px] px-4 pt-3 sm:px-6 lg:hidden">
-          <div className="grid grid-cols-2 rounded-lg border border-[#E2E8F0] bg-white p-1">
+        <div className="mx-auto max-w-[1520px] px-4 pt-3 sm:px-6 lg:hidden">
+          <div className="grid grid-cols-2 rounded-full border border-[#E6E5E0] bg-white p-1 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             <button
               type="button"
               onClick={() => setMobilePane("input")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
                 mobilePane === "input"
-                  ? "bg-blue-600 text-white"
-                  : "text-slate-600 hover:text-[#0F172A]"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#64748B] hover:text-[#18181B]"
               }`}
             >
-              Client Input
+              Client Message
             </button>
             <button
               type="button"
               onClick={() => setMobilePane("brief")}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
                 mobilePane === "brief"
-                  ? "bg-blue-600 text-white"
-                  : "text-slate-600 hover:text-[#0F172A]"
+                  ? "bg-[#18181B] text-white"
+                  : "text-[#64748B] hover:text-[#18181B]"
               }`}
             >
-              <span>Verified Brief</span>
+              <span>Scope Document</span>
               {activeBrief && (
                 <span
-                  className={`rounded px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                     mobilePane === "brief"
-                      ? "bg-blue-500 text-white"
-                      : "bg-slate-100 text-slate-600"
+                      ? "bg-white/20 text-white"
+                      : "bg-[#FAF9F6] text-[#64748B]"
                   }`}
                 >
-                  {7 - openMissingCount}/7
+                  {verifiedPillarsCount}/7
                 </span>
               )}
             </button>
           </div>
         </div>
 
-        <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,45%)_minmax(0,55%)]">
+        <main className="mx-auto grid max-w-[1520px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,42%)_minmax(0,58%)]">
           <div
             className={`min-w-0 ${
               mobilePane === "input" ? "block" : "hidden lg:block"
@@ -1219,154 +1227,29 @@ export default function App() {
           </div>
 
           <div
-            className={`min-w-0 space-y-4 ${
+            className={`min-w-0 space-y-5 ${
               mobilePane === "brief" ? "block" : "hidden lg:block"
             }`}
           >
             {isAnalyzing ? (
               <DashboardSkeleton />
             ) : !activeBrief ? (
-              <EmptyStateBlueprint />
+              <EmptyStateBlueprint
+                isAnalyzing={isAnalyzing}
+                onTrySample={handleTrySaasMvpSample}
+              />
             ) : (
               <>
-                {/* Kickoff Readiness Gate Banner */}
-                {criticalDecisionsNeeded > 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/70 px-4 py-3">
-                    <div className="flex items-start gap-2.5">
-                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                      <div>
-                        <p className="text-xs font-semibold text-rose-950">
-                          Kickoff Blocked —{" "}
-                          <span className="font-mono tabular-nums">
-                            {criticalDecisionsNeeded}
-                          </span>{" "}
-                          Critical{" "}
-                          {criticalDecisionsNeeded === 1
-                            ? "Decision"
-                            : "Decisions"}{" "}
-                          Needed
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-rose-800">
-                          Unresolved:{" "}
-                          <span className="font-medium">
-                            {criticalBlockingLabels.join(", ")}
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleOpenReplyModal}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-800 transition-colors hover:bg-rose-50"
-                      >
-                        <GitCompareArrows className="h-3.5 w-3.5" />
-                        Client Reply Re-Sync
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenExport("followup")}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-rose-700"
-                      >
-                        <MessageSquareText className="h-3.5 w-3.5" />
-                        Export Questions
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-3">
-                    <div className="flex items-start gap-2.5">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                      <div>
-                        <p className="text-xs font-semibold text-emerald-950">
-                          Ready for Kickoff — Scope Verified
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-emerald-800">
-                          Budget, Timeline, and Core Deliverables are grounded
-                          with zero conflicts.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleOpenQuickSignOffTab}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-50"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Open Sign-Off
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCopyQuickSignOffLink}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700"
-                      >
-                        <Link2 className="h-3.5 w-3.5" />
-                        Copy Sign-Off Link
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Deterministic Scope Risk & Red-Flag Radar */}
-                <div className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-3">
-                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <Radar className="h-3.5 w-3.5 text-blue-600" />
-                    Scope Risk &amp; Red-Flag Radar
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {scopeRisks.map((risk) => {
-                      const badgeClasses =
-                        risk.severity === "high"
-                          ? "border-rose-200 bg-rose-50/60 text-rose-950"
-                          : risk.severity === "medium"
-                            ? "border-amber-200 bg-amber-50/60 text-amber-950"
-                            : "border-emerald-200 bg-emerald-50/60 text-emerald-950";
-                      const dotClasses =
-                        risk.severity === "high"
-                          ? "bg-rose-500"
-                          : risk.severity === "medium"
-                            ? "bg-amber-500"
-                            : "bg-emerald-500";
-                      return (
-                        <div
-                          key={risk.id}
-                          className={`rounded-md border px-3 py-2 ${badgeClasses}`}
-                        >
-                          <div className="flex items-center gap-1.5 text-xs font-medium">
-                            <span
-                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClasses}`}
-                            />
-                            <span>{risk.title}</span>
-                          </div>
-                          <p className="mt-1 text-[11px] leading-snug text-slate-600">
-                            {risk.mitigation}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Dynamic Scope Summary Card */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-white px-4 py-3.5">
-                  <div className="flex items-start gap-2.5">
-                    {isBriefReady ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : (
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                    )}
-                    <div>
+                {/* Executive Spec Header: Readiness Score + Kickoff Status + Collapsible Risks */}
+                <section className="rounded-xl border border-[#E6E5E0] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+                        <h1 className="text-base font-semibold tracking-tight text-[#18181B]">
                           {activeBrief.projectTitle}
-                        </h2>
-
-                        {/* Project Type Auto-Detected Badge + Override */}
-                        <label className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          <span className="text-slate-500">Type:</span>
+                        </h1>
+                        <label className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-2.5 py-0.5 text-[11px] font-medium text-[#64748B]">
+                          <span>Profile:</span>
                           <select
                             aria-label="Project Type"
                             value={
@@ -1377,7 +1260,7 @@ export default function App() {
                                 e.target.value as ProjectType
                               )
                             }
-                            className="cursor-pointer bg-transparent font-medium text-[#0F172A] focus:outline-none"
+                            className="cursor-pointer bg-transparent font-medium text-[#18181B] focus:outline-none"
                           >
                             {PROJECT_TYPES.map((type) => (
                               <option key={type} value={type}>
@@ -1388,101 +1271,196 @@ export default function App() {
                         </label>
                       </div>
 
-                      <p
-                        className={`mt-0.5 text-xs font-medium ${
-                          isBriefReady ? "text-emerald-700" : "text-amber-700"
-                        }`}
-                      >
+                      <p className="mt-1 text-xs text-[#64748B]">
                         {buildRiskBannerText(
                           openMissingCount,
                           unclearItems.length
                         )}
+                        {briefMetrics && (
+                          <span className="ml-2 font-mono text-[11px] tabular-nums text-[#64748B]">
+                            ({briefMetrics.rawWordCount.toLocaleString()} words →{" "}
+                            {briefMetrics.verifiedQuotesCount} verified quotes)
+                          </span>
+                        )}
                       </p>
+                    </div>
 
-                      {briefMetrics && (
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#0F172A]">
-                            Scope Readiness: {briefMetrics.readinessPercent}%
-                          </span>
-                          <span className="inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-slate-600">
-                            {briefMetrics.rawWordCount.toLocaleString()} raw{" "}
-                            {briefMetrics.rawWordCount === 1 ? "word" : "words"}{" "}
-                            → {briefMetrics.verifiedQuotesCount} verified{" "}
-                            {briefMetrics.verifiedQuotesCount === 1
-                              ? "quote"
-                              : "quotes"}
-                          </span>
-                        </div>
-                      )}
+                    <div
+                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
+                        isBriefReady
+                          ? "border-emerald-200/80 bg-[#ECFDF5] text-[#059669]"
+                          : "border-[#E6E5E0] bg-[#FAF9F6] text-[#18181B]"
+                      }`}
+                    >
+                      <span>
+                        {verifiedPillarsCount}/{CORE_SLOTS.length} Core Pillars
+                        Verified
+                      </span>
                     </div>
                   </div>
 
-                  {/* Unified Right-Pane Actions */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleOpenReplyModal}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0F172A]"
-                    >
-                      <GitCompareArrows className="h-3.5 w-3.5 text-blue-600" />
-                      Sync Client Reply
-                    </button>
-                    {criticalDecisionsNeeded > 0 && (
+                  {/* Compact Kickoff Status Line */}
+                  <div
+                    className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
+                      criticalDecisionsNeeded > 0
+                        ? "border-rose-200/80 bg-[#FFF1F2]/70"
+                        : "border-emerald-200/80 bg-[#ECFDF5]/70"
+                    }`}
+                  >
+                    {criticalDecisionsNeeded > 0 ? (
                       <>
+                        <div className="flex items-center gap-2 text-[#E11D48]">
+                          <ShieldAlert className="h-4 w-4 shrink-0" />
+                          <span>
+                            <strong className="font-semibold">
+                              Kickoff Blocked —{" "}
+                              <span className="font-mono tabular-nums">
+                                {criticalDecisionsNeeded}
+                              </span>{" "}
+                              Critical{" "}
+                              {criticalDecisionsNeeded === 1
+                                ? "Decision"
+                                : "Decisions"}
+                            </strong>
+                            <span className="ml-1.5 text-[#18181B]/80">
+                              ({criticalBlockingLabels.join(", ")})
+                            </span>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleOpenReplyModal}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#FAF9F6]"
+                          >
+                            <GitCompareArrows className="h-3 w-3" />
+                            Reply Re-Sync
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenExport("followup")}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#E11D48] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+                          >
+                            <MessageSquareText className="h-3 w-3" />
+                            Export Questions
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2 text-[#059669]">
+                          <ShieldCheck className="h-4 w-4 shrink-0" />
+                          <span>
+                            <strong className="font-semibold">
+                              Ready for Kickoff
+                            </strong>
+                            <span className="ml-1.5 text-[#18181B]/75">
+                              Budget, Timeline, and Core Deliverables are
+                              grounded with zero conflicts.
+                            </span>
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={handleOpenQuickSignOffTab}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0F172A]"
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-3 py-1 text-[11px] font-medium text-[#059669] hover:bg-[#ECFDF5]"
                         >
-                          <ExternalLink className="h-3.5 w-3.5 text-blue-600" />
+                          <ExternalLink className="h-3 w-3" />
                           Open Sign-Off
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCopyQuickSignOffLink}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0F172A]"
-                        >
-                          <Link2 className="h-3.5 w-3.5 text-slate-500" />
-                          Copy Sign-Off Link
                         </button>
                       </>
                     )}
                   </div>
-                </div>
 
-                {/* Mobile/Tablet v1 | v2 | Diff Switcher (Desktop lives in Header) */}
+                  {/* Compact Collapsible Risk Pills */}
+                  {scopeRisks.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      <div className="flex flex-wrap gap-2">
+                        {visibleRisks.map((risk) => {
+                          const pillClasses =
+                            risk.severity === "high"
+                              ? "border-rose-200/80 bg-[#FFF1F2] text-[#E11D48]"
+                              : risk.severity === "medium"
+                                ? "border-amber-200/80 bg-[#FFFBEB] text-[#D97706]"
+                                : "border-emerald-200/80 bg-[#ECFDF5] text-[#059669]";
+                          const dotClasses =
+                            risk.severity === "high"
+                              ? "bg-[#E11D48]"
+                              : risk.severity === "medium"
+                                ? "bg-[#D97706]"
+                                : "bg-[#059669]";
+                          return (
+                            <div
+                              key={risk.id}
+                              title={risk.mitigation}
+                              className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${pillClasses}`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClasses}`}
+                              />
+                              <span className="truncate">{risk.title}</span>
+                            </div>
+                          );
+                        })}
+
+                        {hiddenRiskCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllRisks((prev) => !prev)}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#64748B] hover:text-[#18181B]"
+                          >
+                            {showAllRisks ? (
+                              <>
+                                Show fewer
+                                <ChevronUp className="h-3 w-3" />
+                              </>
+                            ) : (
+                              <>
+                                +{hiddenRiskCount} more{" "}
+                                {hiddenRiskCount === 1 ? "risk" : "risks"}
+                                <ChevronDown className="h-3 w-3" />
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* Mobile/Tablet Brief Version Switcher */}
                 {v2Brief && briefDelta && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 md:hidden">
-                    <span className="text-xs font-medium text-slate-600">
-                      Brief Version:
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6E5E0] bg-white px-3.5 py-2 md:hidden">
+                    <span className="text-xs font-medium text-[#64748B]">
+                      Version:
                     </span>
                     <div
                       role="tablist"
                       aria-label="Mobile brief version switcher"
-                      className="inline-flex rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
+                      className="inline-flex rounded-full border border-[#E6E5E0] bg-[#FAF9F6] p-0.5"
                     >
                       <button
                         type="button"
                         role="tab"
                         aria-selected={activeBriefView === "v1"}
                         onClick={() => handleChangeBriefView("v1")}
-                        className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                           activeBriefView === "v1"
-                            ? "bg-white text-[#0F172A] shadow-2xs"
-                            : "text-slate-600 hover:text-[#0F172A]"
+                            ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                            : "text-[#64748B] hover:text-[#18181B]"
                         }`}
                       >
-                        v1 Brief
+                        Brief
                       </button>
                       <button
                         type="button"
                         role="tab"
                         aria-selected={activeBriefView === "v2"}
                         onClick={() => handleChangeBriefView("v2")}
-                        className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                           activeBriefView === "v2"
-                            ? "bg-white text-[#0F172A] shadow-2xs"
-                            : "text-slate-600 hover:text-[#0F172A]"
+                            ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+                            : "text-[#64748B] hover:text-[#18181B]"
                         }`}
                       >
                         v2 Updated
@@ -1492,13 +1470,12 @@ export default function App() {
                         role="tab"
                         aria-selected={activeBriefView === "diff"}
                         onClick={() => handleChangeBriefView("diff")}
-                        className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                           activeBriefView === "diff"
-                            ? "bg-blue-600 text-white"
-                            : "text-slate-600 hover:text-[#0F172A]"
+                            ? "bg-[#18181B] text-white"
+                            : "text-[#64748B] hover:text-[#18181B]"
                         }`}
                       >
-                        <GitCompareArrows className="h-3 w-3" />
                         v1 → v2 Diff
                       </button>
                     </div>
@@ -1516,21 +1493,21 @@ export default function App() {
                   <>
                     {/* Zero Extractable Claims Empty-Result State */}
                     {hasZeroExtractedClaims && (
-                      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
-                        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                      <div className="flex items-start gap-3 rounded-xl border border-amber-200/80 bg-[#FFFBEB] p-4">
+                        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
                         <div>
-                          <p className="text-xs font-semibold text-amber-950">
+                          <p className="text-xs font-semibold text-[#18181B]">
                             No project scope items found in this message—all 7
-                            pillars remain locked as To be confirmed
+                            pillars remain To be confirmed
                           </p>
-                          <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+                          <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
                             Switch to{" "}
                             <button
                               type="button"
                               onClick={() => setViewMode("edit")}
-                              className="font-semibold underline decoration-amber-400 underline-offset-2 hover:text-amber-950"
+                              className="font-medium text-[#18181B] underline underline-offset-2"
                             >
-                              Edit Brief Text
+                              Edit
                             </button>{" "}
                             to paste project requirements, or resolve any pillar
                             manually below.
@@ -1539,126 +1516,88 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Filter Tabs */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div
-                        role="tablist"
-                        aria-label="Filter scope sections"
-                        className="flex flex-wrap items-center gap-1.5"
+                    {/* Minimalist Filter Tabs */}
+                    <div
+                      role="tablist"
+                      aria-label="Filter scope sections"
+                      className="flex flex-wrap items-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeFilter === "all"}
+                        onClick={() => setActiveFilter("all")}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          activeFilter === "all"
+                            ? "border-[#18181B] bg-[#18181B] text-white"
+                            : "border-[#E6E5E0] bg-white text-[#64748B] hover:text-[#18181B]"
+                        }`}
                       >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={activeFilter === "all"}
-                          onClick={() => setActiveFilter("all")}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        All
+                        <span
+                          className={`font-mono text-[10px] tabular-nums ${
                             activeFilter === "all"
-                              ? "border-[#0F172A] bg-[#0F172A] text-white"
-                              : "border-[#E2E8F0] bg-white text-slate-700 hover:bg-slate-50"
+                              ? "text-zinc-300"
+                              : "text-[#64748B]"
                           }`}
                         >
-                          All
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                              activeFilter === "all"
-                                ? "bg-slate-700 text-slate-100"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {allTabCount}
-                          </span>
-                        </button>
+                          {allTabCount}
+                        </span>
+                      </button>
 
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={activeFilter === "confirmed"}
-                          onClick={() => setActiveFilter("confirmed")}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                            activeFilter === "confirmed"
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : "border-[#E2E8F0] bg-white text-slate-700 hover:border-emerald-200 hover:bg-emerald-50/50"
-                          }`}
-                        >
-                          <CheckCircle2
-                            className={`h-3.5 w-3.5 ${
-                              activeFilter === "confirmed"
-                                ? "text-white"
-                                : "text-emerald-600"
-                            }`}
-                          />
-                          Confirmed
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                              activeFilter === "confirmed"
-                                ? "bg-emerald-700 text-white"
-                                : "bg-emerald-50 text-emerald-700"
-                            }`}
-                          >
-                            {confirmedTabCount}
-                          </span>
-                        </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeFilter === "confirmed"}
+                        onClick={() => setActiveFilter("confirmed")}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          activeFilter === "confirmed"
+                            ? "border-[#059669] bg-[#059669] text-white"
+                            : "border-[#E6E5E0] bg-white text-[#64748B] hover:border-emerald-200 hover:text-[#059669]"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        Confirmed
+                        <span className="font-mono text-[10px] tabular-nums">
+                          {confirmedTabCount}
+                        </span>
+                      </button>
 
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={activeFilter === "unclear"}
-                          onClick={() => setActiveFilter("unclear")}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                            activeFilter === "unclear"
-                              ? "border-amber-600 bg-amber-600 text-white"
-                              : "border-[#E2E8F0] bg-white text-slate-700 hover:border-amber-200 hover:bg-amber-50/50"
-                          }`}
-                        >
-                          <AlertTriangle
-                            className={`h-3.5 w-3.5 ${
-                              activeFilter === "unclear"
-                                ? "text-white"
-                                : "text-amber-600"
-                            }`}
-                          />
-                          Unclear
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                              activeFilter === "unclear"
-                                ? "bg-amber-700 text-white"
-                                : "bg-amber-50 text-amber-800"
-                            }`}
-                          >
-                            {unclearItems.length}
-                          </span>
-                        </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeFilter === "unclear"}
+                        onClick={() => setActiveFilter("unclear")}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          activeFilter === "unclear"
+                            ? "border-[#D97706] bg-[#D97706] text-white"
+                            : "border-[#E6E5E0] bg-white text-[#64748B] hover:border-amber-200 hover:text-[#D97706]"
+                        }`}
+                      >
+                        <AlertTriangle className="h-3 w-3" />
+                        Needs Clarification
+                        <span className="font-mono text-[10px] tabular-nums">
+                          {unclearItems.length}
+                        </span>
+                      </button>
 
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={activeFilter === "missing"}
-                          onClick={() => setActiveFilter("missing")}
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                            activeFilter === "missing"
-                              ? "border-blue-600 bg-blue-600 text-white"
-                              : "border-[#E2E8F0] bg-white text-slate-700 hover:border-blue-200 hover:bg-blue-50/50"
-                          }`}
-                        >
-                          <Lock
-                            className={`h-3.5 w-3.5 ${
-                              activeFilter === "missing"
-                                ? "text-white"
-                                : "text-blue-600"
-                            }`}
-                          />
-                          Missing Pillars
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                              activeFilter === "missing"
-                                ? "bg-blue-700 text-white"
-                                : "bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            {openMissingCount}
-                          </span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeFilter === "missing"}
+                        onClick={() => setActiveFilter("missing")}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          activeFilter === "missing"
+                            ? "border-[#18181B] bg-[#18181B] text-white"
+                            : "border-[#E6E5E0] bg-white text-[#64748B] hover:text-[#18181B]"
+                        }`}
+                      >
+                        <Lock className="h-3 w-3" />
+                        Open Decisions
+                        <span className="font-mono text-[10px] tabular-nums">
+                          {openMissingCount}
+                        </span>
+                      </button>
                     </div>
 
                     {/* Filtered Sections */}
@@ -1735,6 +1674,7 @@ export default function App() {
                         onMoveQuestion={handleMoveQuestion}
                         onAddCustomQuestion={handleAddCustomQuestion}
                         onDeleteCustomQuestion={handleDeleteCustomQuestion}
+                        onNotify={addToast}
                       />
                     )}
                   </>
@@ -1764,8 +1704,6 @@ export default function App() {
             onSubmitReply={handleSubmitClientReply}
           />
         )}
-
-        <ProductTour isOpen={isTourOpen} onClose={handleCloseTour} />
 
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </div>

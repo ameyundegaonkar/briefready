@@ -105,21 +105,21 @@ export function ClientReplyModal({
         if (e.target === e.currentTarget && !isSyncing) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#E2E8F0] bg-white shadow-lg">
-        <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_8px_30px_rgba(0,0,0,0.08)]">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E6E5E0] px-5 py-4">
           <div>
             <div className="flex items-center gap-2">
-              <GitCompareArrows className="h-4 w-4 text-blue-600" />
+              <GitCompareArrows className="h-4 w-4 text-[#18181B]" />
               <h2
                 id="reply-modal-title"
-                className="text-base font-semibold tracking-tight text-[#0F172A]"
+                className="text-base font-semibold tracking-tight text-[#18181B]"
               >
                 Paste Client Reply (v1 → v2 Re-Sync)
               </h2>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[#64748B]">
               Paste, upload, or load a sample follow-up reply for{" "}
-              <span className="font-medium text-[#0F172A]">
+              <span className="font-medium text-[#18181B]">
                 {v1Brief.projectTitle}
               </span>
               . Every resolved pillar and updated item is verified against exact
@@ -131,7 +131,7 @@ export function ClientReplyModal({
             disabled={isSyncing}
             onClick={onClose}
             aria-label="Close client reply modal"
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0F172A] disabled:opacity-40"
+            className="rounded-md p-1.5 text-[#64748B] hover:bg-[#FAF9F6] hover:text-[#18181B] disabled:opacity-40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -139,17 +139,17 @@ export function ClientReplyModal({
 
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           {/* Action bar: Sample Client Reply + File Upload */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6E5E0] bg-[#FAF9F6] px-3.5 py-2.5">
             <div ref={presetMenuRef} className="relative flex items-center">
-              <div className="inline-flex rounded-md border border-blue-200 bg-white">
+              <div className="inline-flex rounded-full border border-[#E6E5E0] bg-white">
                 <button
                   type="button"
                   disabled={isSyncing || isParsingFile}
                   onClick={() => applySampleReply(recommendedPreset)}
                   title={recommendedPreset.description}
-                  className="inline-flex items-center gap-1.5 rounded-l-md px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-l-full px-3 py-1 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#64748B]" />
                   Load Sample Client Reply
                 </button>
                 <button
@@ -159,7 +159,7 @@ export function ClientReplyModal({
                   aria-expanded={isPresetMenuOpen}
                   aria-haspopup="menu"
                   onClick={() => setIsPresetMenuOpen((open) => !open)}
-                  className="inline-flex items-center rounded-r-md border-l border-blue-200 px-1.5 py-1 text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-50"
+                  className="inline-flex items-center rounded-r-full border-l border-[#E6E5E0] px-2 py-1 text-[#64748B] transition-colors hover:bg-[#FAF9F6] hover:text-[#18181B] disabled:opacity-50"
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
                 </button>
@@ -168,9 +168,9 @@ export function ClientReplyModal({
               {isPresetMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute left-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-3rem)] overflow-hidden rounded-lg border border-[#E2E8F0] bg-white p-1.5 shadow-lg"
+                  className="absolute left-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl border border-[#E6E5E0] bg-white p-1.5 shadow-lg"
                 >
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                     Sample Client Reply Presets
                   </div>
                   {SAMPLE_CLIENT_REPLIES.map((preset) => {
@@ -182,29 +182,29 @@ export function ClientReplyModal({
                         type="button"
                         role="menuitem"
                         onClick={() => applySampleReply(preset)}
-                        className={`flex w-full items-start justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
+                        className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
                           isLoaded
-                            ? "bg-blue-50 text-blue-950"
-                            : "text-slate-700 hover:bg-slate-50"
+                            ? "bg-[#FAF9F6] text-[#18181B]"
+                            : "text-[#64748B] hover:bg-[#FAF9F6] hover:text-[#18181B]"
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-medium">
+                            <span className="text-xs font-medium text-[#18181B]">
                               {preset.label}
                             </span>
                             {isRecommended && (
-                              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-blue-700">
+                              <span className="rounded-full border border-emerald-200/80 bg-[#ECFDF5] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#059669]">
                                 Match
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#64748B]">
                             {preset.description}
                           </p>
                         </div>
                         {isLoaded && (
-                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#059669]" />
                         )}
                       </button>
                     );
@@ -232,12 +232,12 @@ export function ClientReplyModal({
                 type="button"
                 disabled={isParsingFile || isSyncing}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1 text-xs font-medium text-[#18181B] hover:bg-[#FAF9F6] disabled:opacity-50"
               >
                 {isParsingFile ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#64748B]" />
                 ) : (
-                  <Upload className="h-3.5 w-3.5 text-blue-600" />
+                  <Upload className="h-3.5 w-3.5 text-[#64748B]" />
                 )}
                 Upload Reply File
               </button>
@@ -247,9 +247,9 @@ export function ClientReplyModal({
           {(fileError || error) && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+              className="flex items-start gap-2 rounded-lg border border-rose-200/80 bg-[#FFF1F2] p-3 text-xs text-[#E11D48]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{fileError ?? error}</span>
             </div>
           )}
@@ -259,12 +259,12 @@ export function ClientReplyModal({
             value={replyText}
             onChange={(e) => setReplyText(normalizeLineEndings(e.target.value))}
             placeholder={`Paste the client's reply here, or click "Load Sample Client Reply" above...`}
-            className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 font-mono text-xs leading-relaxed text-[#0F172A] placeholder:font-sans placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+            className="w-full rounded-lg border border-[#E6E5E0] bg-[#FAF9F6]/60 p-3.5 text-[13px] leading-relaxed text-[#18181B] placeholder:text-[#64748B]/70 focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3">
-          <span className="font-mono text-[11px] tabular-nums text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E5E0] bg-[#FAF9F6] px-5 py-3">
+          <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
             {replyText.length.toLocaleString()} / 15,000 chars
           </span>
           <div className="flex items-center gap-2">
@@ -272,7 +272,7 @@ export function ClientReplyModal({
               type="button"
               disabled={isSyncing}
               onClick={onClose}
-              className="rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="rounded-full border border-[#E6E5E0] bg-white px-3.5 py-1.5 text-xs font-medium text-[#64748B] hover:text-[#18181B]"
             >
               Cancel
             </button>
@@ -284,7 +284,7 @@ export function ClientReplyModal({
                 replyText.length > 15000
               }
               onClick={() => onSubmitReply(replyText)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
             >
               {isSyncing ? (
                 <>

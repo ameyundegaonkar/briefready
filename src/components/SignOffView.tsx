@@ -72,12 +72,12 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
   const acknowledgedCount = acknowledgedKeys.size;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] print:bg-white">
-      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white/95 backdrop-blur print:hidden">
+    <div className="min-h-screen bg-[#FAF9F6] text-[#18181B] print:bg-white">
+      <header className="sticky top-0 z-20 border-b border-[#E6E5E0] bg-white/95 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <BrandLogo showTagline={false} />
-            <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+            <span className="rounded-full border border-emerald-200/80 bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-medium text-[#059669]">
               Client Scope Sign-Off View
             </span>
           </div>
@@ -86,7 +86,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3.5 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#FAF9F6]"
             >
               <Printer className="h-3.5 w-3.5" />
               Print / Save PDF
@@ -94,7 +94,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
             <button
               type="button"
               onClick={onExit}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#27272A]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Exit Sign-Off View / Edit in BriefReady
@@ -105,29 +105,29 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
         {/* Title & Readiness Summary */}
-        <section className="rounded-lg border border-[#E2E8F0] bg-white p-5">
+        <section className="rounded-xl border border-[#E6E5E0] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                <span className="rounded-full border border-[#E6E5E0] bg-[#FAF9F6] px-2.5 py-0.5 text-[11px] font-medium text-[#18181B]">
                   {payload.projectType}
                 </span>
-                <span className="font-mono text-[11px] text-slate-500">
+                <span className="text-[11px] text-[#64748B]">
                   Read-Only Client Review
                 </span>
               </div>
-              <h1 className="mt-2 text-xl font-semibold tracking-tight text-[#0F172A]">
+              <h1 className="mt-2 text-xl font-semibold tracking-tight text-[#18181B]">
                 {payload.projectTitle}
               </h1>
             </div>
 
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-right">
-              <div className="font-mono text-xs font-semibold tabular-nums text-emerald-800">
+            <div className="rounded-xl border border-emerald-200/80 bg-[#ECFDF5] px-3.5 py-2 text-right">
+              <div className="font-mono text-xs font-semibold tabular-nums text-[#059669]">
                 {payload.verifiedPillarsCount}/{payload.totalPillars} Core
                 Pillars Verified ({payload.readinessPercent}%)
               </div>
               {totalChecklistItems > 0 && (
-                <div className="mt-0.5 font-mono text-[11px] tabular-nums text-emerald-700">
+                <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[#059669]/90">
                   {acknowledgedCount}/{totalChecklistItems} items reviewed by
                   you
                 </div>
@@ -137,15 +137,15 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
         </section>
 
         {/* Verified Requirements with Quoted Evidence */}
-        <section className="overflow-hidden rounded-lg border border-emerald-200 bg-white">
-          <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-50/50 px-4 py-3">
+        <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+              <CheckCircle2 className="h-4 w-4 text-[#059669]" />
+              <h2 className="text-sm font-semibold tracking-tight text-[#18181B]">
                 Verified Scope &amp; Quoted Evidence
               </h2>
             </div>
-            <span className="rounded bg-emerald-100/80 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-emerald-800">
+            <span className="rounded-full border border-emerald-200/80 bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#059669]">
               {payload.confirmedItems.length}
             </span>
           </div>
@@ -204,15 +204,15 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
         </section>
 
         {/* Deliverables Checklist */}
-        <section className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+        <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
             <div className="flex items-center gap-2">
-              <ListChecks className="h-4 w-4 text-emerald-600" />
-              <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+              <ListChecks className="h-4 w-4 text-[#059669]" />
+              <h2 className="text-sm font-semibold tracking-tight text-[#18181B]">
                 Deliverables Checklist
               </h2>
             </div>
-            <span className="rounded border border-[#E2E8F0] bg-white px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-slate-700">
+            <span className="rounded-full border border-[#E6E5E0] bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#64748B]">
               {payload.deliverables.length}
             </span>
           </div>
@@ -262,15 +262,15 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
         </section>
 
         {/* Open Decisions & Curated Questions */}
-        <section className="overflow-hidden rounded-lg border border-amber-200 bg-white">
-          <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50/50 px-4 py-3">
+        <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center justify-between border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
             <div className="flex items-center gap-2">
-              <Lock className="h-4 w-4 text-amber-600" />
-              <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+              <Lock className="h-4 w-4 text-[#D97706]" />
+              <h2 className="text-sm font-semibold tracking-tight text-[#18181B]">
                 Open Decisions &amp; Questions Awaiting Confirmation
               </h2>
             </div>
-            <span className="rounded bg-amber-100/80 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-amber-800">
+            <span className="rounded-full border border-amber-200/80 bg-[#FFFBEB] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#D97706]">
               {payload.curatedQuestions.length}
             </span>
           </div>
@@ -311,11 +311,11 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
         </section>
 
         {/* Approve Scope & Copy Confirmation Receipt */}
-        <section className="overflow-hidden rounded-lg border border-emerald-200 bg-white print:border-slate-300">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 bg-emerald-50/50 px-4 py-3">
+        <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)] print:border-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+              <ShieldCheck className="h-4 w-4 text-[#059669]" />
+              <h2 className="text-sm font-semibold tracking-tight text-[#18181B]">
                 Approve Scope &amp; Copy Confirmation
               </h2>
             </div>
@@ -405,12 +405,12 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
 
               return (
                 <>
-                  <div className="rounded-md border border-[#E2E8F0] bg-[#0F172A] p-3 font-mono text-xs leading-relaxed text-emerald-300 print:border-slate-300 print:bg-slate-50 print:text-slate-900">
+                  <div className="rounded-lg border border-[#E6E5E0] bg-[#18181B] p-3 font-mono text-xs leading-relaxed text-emerald-300 print:border-slate-300 print:bg-slate-50 print:text-slate-900">
                     {receiptText}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-[#64748B]">
                       {trimmedName
                         ? "Ready to copy and paste back into WhatsApp, Slack, or email."
                         : "Enter your name above to enable the approval receipt."}
@@ -420,7 +420,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                       type="button"
                       disabled={!trimmedName}
                       onClick={handleCopyReceipt}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
                     >
                       {copiedReceipt ? (
                         <>

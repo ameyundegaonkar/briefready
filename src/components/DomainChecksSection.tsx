@@ -48,39 +48,39 @@ export function DomainChecksSection({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-indigo-200/80 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/50 px-4 py-3">
+    <section className="overflow-hidden rounded-xl border border-[#E6E5E0] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
         <div className="flex items-center gap-2">
-          <Compass className="h-4 w-4 text-indigo-600" />
-          <h3 className="text-sm font-semibold text-slate-900">
+          <Compass className="h-4 w-4 text-[#64748B]" />
+          <h3 className="text-sm font-semibold tracking-tight text-[#18181B]">
             {projectType} Scope Profile Checks
           </h3>
         </div>
-        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-800">
+        <span className="rounded-full border border-[#E6E5E0] bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#64748B]">
           {coveredOrResolvedCount}/{domainChecks.length} verified
         </span>
       </div>
 
-      <div className="divide-y divide-slate-100">
+      <div className="divide-y divide-[#E6E5E0]/70">
         {domainChecks.map((item) => {
           const isOk = item.isCovered || item.isResolved;
           const draftValue = drafts[item.id] ?? item.userAnswer ?? "";
 
           return (
-            <div key={item.id} className="p-3.5 hover:bg-slate-50/60">
+            <div key={item.id} className="p-4 transition-colors hover:bg-[#FAF9F6]/40">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-900">
+                <span className="text-xs font-medium text-[#18181B]">
                   {item.label}
                 </span>
 
                 {isOk ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-medium text-[#059669]">
                     <CheckCircle2 className="h-3 w-3" />
                     {item.isCovered ? "Covered in brief" : "Confirmed"}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-300">
-                    <Lock className="h-3 w-3 text-slate-500" />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-medium text-[#D97706]">
+                    <Lock className="h-3 w-3" />
                     To be confirmed
                   </span>
                 )}
@@ -88,7 +88,7 @@ export function DomainChecksSection({
 
               {item.isCovered && item.evidenceQuote ? (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <p className="border-l-2 border-emerald-400 pl-2.5 font-mono text-[11px] text-slate-600">
+                  <p className="border-l-2 border-[#059669]/50 pl-2.5 text-xs text-[#64748B]">
                     “{item.evidenceQuote}”
                   </p>
                   {item.quoteSpan && (
@@ -97,17 +97,17 @@ export function DomainChecksSection({
                       onClick={() =>
                         onHighlight(item.quoteSpan!, "confirmed", "initial")
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E6E5E0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#64748B] hover:bg-[#FAF9F6] hover:text-[#18181B]"
                     >
                       <Highlighter className="h-3 w-3" />
-                      Highlight
+                      chars {item.quoteSpan.start}–{item.quoteSpan.end}
                     </button>
                   )}
                 </div>
               ) : item.isResolved ? (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/40 px-3 py-2">
-                  <p className="text-xs text-emerald-950">
-                    <span className="font-semibold text-emerald-700">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200/70 bg-[#ECFDF5]/40 px-3 py-2">
+                  <p className="text-xs text-[#18181B]">
+                    <span className="font-medium text-[#059669]">
                       Confirmed:
                     </span>{" "}
                     {item.userAnswer}
@@ -115,7 +115,7 @@ export function DomainChecksSection({
                   <button
                     type="button"
                     onClick={() => onReopenCheck(item.id)}
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:text-slate-900"
+                    className="inline-flex items-center gap-1 rounded border border-[#E6E5E0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#64748B] hover:text-[#18181B]"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Reopen
@@ -123,8 +123,8 @@ export function DomainChecksSection({
                 </div>
               ) : (
                 <>
-                  <p className="mt-1 text-xs text-slate-600">{item.question}</p>
-                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <p className="mt-1 text-xs text-[#64748B]">{item.question}</p>
+                  <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
                     <input
                       type="text"
                       value={draftValue}
@@ -141,13 +141,13 @@ export function DomainChecksSection({
                         }
                       }}
                       placeholder={`Add confirmed ${item.label.toLowerCase()} note...`}
-                      className="flex-1 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none"
+                      className="flex-1 rounded-lg border border-[#E6E5E0] bg-[#FAF9F6]/60 px-2.5 py-1.5 text-xs text-[#18181B] placeholder:text-[#64748B]/70 focus:border-[#18181B] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
                       disabled={draftValue.trim().length === 0}
                       onClick={() => handleResolve(item.id, item.userAnswer)}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                      className="inline-flex items-center justify-center gap-1 rounded-full bg-[#18181B] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
                     >
                       Confirm
                     </button>
