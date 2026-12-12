@@ -3,7 +3,7 @@ import type {
   RawExtractionResponse,
   VerifiedBrief,
 } from "../types/brief";
-import { SAMPLE_PRESETS } from "./presets";
+import { WORKSPACE_SCENARIOS } from "./presets";
 
 const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
   "b2b-saas-mvp": {
@@ -324,13 +324,180 @@ const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
         "Rohan reviews commercial scope and Sneha reviews visual brand sign-off.",
     },
   },
+  "dental-website": {
+    projectTitle: "BrightSmile Dental Clinic Website",
+    projectType: "Website",
+    candidates: [
+      {
+        id: "den-1",
+        slot: "goal",
+        statement:
+          "Increase online appointment inquiries from local families by 35%.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Increase online appointment inquiries from local families by 35%.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "den-2",
+        slot: "targetUsers",
+        statement: "New patients looking for cosmetic and pediatric dentistry.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "new patients looking for cosmetic and pediatric dentistry.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "den-3",
+        slot: "deliverables",
+        statement:
+          "5-page website (Home, Treatments, Doctors, Blog, Contact) with an online appointment booking form.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Home, Treatments, Doctors, Blog, and Contact with an online appointment booking form.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "den-4",
+        slot: "deliverables",
+        statement: "Modern and clean design on mobile and desktop.",
+        proposedStatus: "confirmed",
+        exactQuote: "Should look modern and clean on mobile and desktop.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "den-5",
+        slot: "budget",
+        statement: "₹45,000 fixed budget approved for the initial website build.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "₹45,000 fixed budget approved for the initial website build.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "den-6",
+        slot: "timeline",
+        statement: "Go live by November 30 before the winter dental camp.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Go live by November 30 before our winter dental camp.",
+        clarifyingQuestion: "",
+      },
+    ],
+    deliverablesChecklist: [
+      {
+        id: "deliv-den-1",
+        item: "5-page clinic site (Home, Treatments, Doctors, Blog, Contact)",
+        exactQuote: "Home, Treatments, Doctors, Blog, and Contact",
+      },
+      {
+        id: "deliv-den-2",
+        item: "Online appointment booking form",
+        exactQuote: "online appointment booking form.",
+      },
+      {
+        id: "deliv-den-3",
+        item: "Modern and clean layout across devices",
+        exactQuote: "Should look modern and clean on mobile and desktop.",
+      },
+    ],
+    detectedSlots: {
+      goal: "Increase online appointment inquiries from local families by 35%.",
+      deliverables:
+        "Home, Treatments, Doctors, Blog, and Contact with an online appointment booking form.",
+      targetUsers: "new patients looking for cosmetic and pediatric dentistry.",
+      timeline: "Go live by November 30 before our winter dental camp.",
+      budget: "₹45,000 fixed budget approved for the initial website build.",
+      constraints: "",
+      approvalOwner: "",
+    },
+  },
+  "ops-sync-bot": {
+    projectTitle: "Ops Sync Bot — Lead Routing Automation",
+    projectType: "Automation Tool",
+    candidates: [
+      {
+        id: "ops-1",
+        slot: "goal",
+        statement:
+          "Route inbound B2B demo requests into HubSpot CRM and alert the assigned rep within seconds.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Route inbound B2B demo requests into HubSpot CRM and alert the assigned rep within seconds.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "ops-2",
+        slot: "targetUsers",
+        statement: "18 B2B SDRs and RevOps managers.",
+        proposedStatus: "confirmed",
+        exactQuote: "18 B2B SDRs and RevOps managers.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "ops-3",
+        slot: "deliverables",
+        statement:
+          "Listen for Typeform webhooks, enrich domain via Clearbit, upsert HubSpot contact & deal records, and post Slack notifications in #inbound-leads.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Listen for Typeform submission webhooks, enrich company domain via Clearbit, upsert HubSpot contact & deal records, and post notifications in #inbound-leads.",
+        clarifyingQuestion: "",
+      },
+      {
+        id: "ops-4",
+        slot: "constraints",
+        statement:
+          "Handle API rate limits gracefully with retry logic.",
+        proposedStatus: "unclear",
+        exactQuote: "Must handle API rate limits gracefully with retry logic.",
+        clarifyingQuestion:
+          "What exact retry count, backoff schedule, and dead-letter alert channel should trigger on rate-limit failures?",
+      },
+      {
+        id: "ops-5",
+        slot: "timeline",
+        statement:
+          "Target pilot launch by December 10 ahead of Q1 pipeline planning.",
+        proposedStatus: "confirmed",
+        exactQuote:
+          "Target pilot launch by December 10 ahead of Q1 pipeline planning.",
+        clarifyingQuestion: "",
+      },
+    ],
+    deliverablesChecklist: [
+      {
+        id: "deliv-ops-1",
+        item: "Typeform submission webhook listener + Clearbit domain enrichment",
+        exactQuote:
+          "Listen for Typeform submission webhooks, enrich company domain via Clearbit,",
+      },
+      {
+        id: "deliv-ops-2",
+        item: "HubSpot contact & deal upsert + #inbound-leads Slack notifications",
+        exactQuote:
+          "upsert HubSpot contact & deal records, and post notifications in #inbound-leads.",
+      },
+    ],
+    detectedSlots: {
+      goal: "Route inbound B2B demo requests into HubSpot CRM and alert the assigned rep within seconds.",
+      deliverables:
+        "Listen for Typeform submission webhooks, enrich company domain via Clearbit, upsert HubSpot contact & deal records, and post notifications in #inbound-leads.",
+      targetUsers: "18 B2B SDRs and RevOps managers.",
+      timeline:
+        "Target pilot launch by December 10 ahead of Q1 pipeline planning.",
+      budget: "",
+      constraints: "",
+      approvalOwner: "",
+    },
+  },
 };
 
 export function getCachedSampleExtraction(
   rawText: string
 ): RawExtractionResponse | null {
   const normalized = rawText.replace(/\r\n?/g, "\n").trim();
-  for (const preset of SAMPLE_PRESETS) {
+  for (const preset of WORKSPACE_SCENARIOS) {
     if (preset.rawText.replace(/\r\n?/g, "\n").trim() === normalized) {
       return SAMPLE_RAW_RESPONSES[preset.id] ?? null;
     }

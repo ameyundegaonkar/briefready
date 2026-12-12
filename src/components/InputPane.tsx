@@ -16,18 +16,12 @@ import {
 } from "lucide-react";
 import { normalizeLineEndings, parseBriefFile } from "../lib/fileParsers";
 import { MAX_BRIEF_CHARS } from "../lib/inputGuard";
-import { SAMPLE_PRESETS, type SamplePreset } from "../lib/presets";
+import { WORKSPACE_SCENARIOS, type SamplePreset } from "../lib/presets";
 import type { QuoteSpan, SourceOrigin, VerifiedBrief } from "../types/brief";
 
 export const MAX_INPUT_CHARS = MAX_BRIEF_CHARS;
 
 export type HighlightTone = "confirmed" | "unclear";
-
-const SCENARIO_BUTTON_LABELS: Record<string, string> = {
-  "b2b-saas-mvp": "1. B2B SaaS MVP (Standard Brief)",
-  "hinglish-mobile-app": "2. FitPulse App (Hinglish Chat)",
-  "multi-stakeholder-thread": "3. Kaveri Launch (Multi-Stakeholder)",
-};
 
 const INLINE_STAGES = [
   "1. Extracting scope",
@@ -363,11 +357,11 @@ export function InputPane({
                 setFileError(null);
                 onClearInput();
               }}
-              title="Clear input text"
-              className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#64748B] transition-colors hover:border-rose-200 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:opacity-35"
+              title="Clear current brief and start fresh"
+              className="inline-flex items-center gap-1 rounded-full border border-[#D4D3CE] bg-white px-2.5 py-1 text-[11px] font-medium text-[#3F3F46] transition-colors hover:border-rose-200 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Eraser className="h-3 w-3" />
-              <span>Clear</span>
+              <span>Clear / New Brief</span>
             </button>
 
             {verifiedBrief && (
@@ -412,15 +406,13 @@ export function InputPane({
           </div>
         </div>
 
-        {/* Explicit "Load a Sample Scenario:" Bar */}
+        {/* Explicit "Load a Sample Scenario:" Bar (5 scenarios) */}
         <div className="space-y-1.5">
-          <p className="text-[11px] font-semibold text-[#64748B]">
+          <p className="text-[11px] font-semibold text-[#3F3F46]">
             Load a Sample Scenario:
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {SAMPLE_PRESETS.map((preset) => {
-              const fullLabel =
-                SCENARIO_BUTTON_LABELS[preset.id] ?? preset.label;
+            {WORKSPACE_SCENARIOS.map((preset) => {
               const isActive = rawText === preset.rawText;
               return (
                 <button
@@ -437,10 +429,10 @@ export function InputPane({
                   className={`rounded-lg border px-2.5 py-1 text-left text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                     isActive
                       ? "border-[#18181B] bg-[#18181B] text-white"
-                      : "border-[#E6E5E0] bg-[#FAF9F6] text-[#18181B] hover:border-[#18181B]/40 hover:bg-white"
+                      : "border-[#D4D3CE] bg-[#FAF9F6] text-[#18181B] hover:border-[#18181B]/50 hover:bg-white"
                   }`}
                 >
-                  {fullLabel}
+                  {preset.label}
                 </button>
               );
             })}
@@ -748,19 +740,19 @@ export function InputPane({
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span
               className={`font-mono tabular-nums ${
-                isOverLimit ? "font-semibold text-[#E11D48]" : "text-[#64748B]"
+                isOverLimit ? "font-semibold text-[#E11D48]" : "text-[#3F3F46]"
               }`}
             >
               {charCount.toLocaleString()} / {MAX_INPUT_CHARS.toLocaleString()}{" "}
               chars
             </span>
-            <span className="text-[#E6E5E0]">·</span>
-            <span className="font-mono tabular-nums text-[#64748B]">
+            <span className="text-[#D4D3CE]">·</span>
+            <span className="font-mono tabular-nums text-[#3F3F46]">
               {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
             </span>
-            <span className="text-[#E6E5E0]">·</span>
-            <span className="font-mono text-[10px] text-[#64748B]">
-              Supports .txt, .eml, .pdf
+            <span className="text-[#D4D3CE]">·</span>
+            <span className="font-mono text-[10px] text-[#52525B]">
+              .txt · .eml · .pdf
             </span>
 
             {isOverLimit && (
@@ -782,7 +774,7 @@ export function InputPane({
           disabled={!canAnalyze}
           onClick={onAnalyze}
           title="Extract 7 scope pillars and verify every quote against exact character offsets"
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#18181B] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#18181B] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500"
         >
           {isAnalyzing ? (
             <>
@@ -796,6 +788,11 @@ export function InputPane({
             </>
           )}
         </button>
+
+        <p className="text-center text-[10px] font-medium text-[#52525B]">
+          Exact Offset Verification · Prompt Injection Shield · Zero-Backend
+          Sign-Off Links
+        </p>
       </div>
     </section>
   );

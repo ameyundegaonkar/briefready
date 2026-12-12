@@ -64,7 +64,7 @@ import {
   type VerifiedRequirement,
 } from "./types/brief";
 
-const STORAGE_KEY = "briefready_workspace_v1";
+const STORAGE_KEY = "briefready_workspace_v2";
 
 type FilterTab = "all" | "confirmed" | "unclear" | "missing";
 type BriefVersionView = "v1" | "v2" | "diff";
@@ -75,6 +75,7 @@ interface PersistedWorkspace {
   v2Brief: VerifiedBrief | null;
   briefDelta: BriefDelta | null;
   activeBriefView: BriefVersionView;
+  userCleared?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -167,21 +168,31 @@ function isValidVerifiedBrief(value: unknown): value is VerifiedBrief {
   return true;
 }
 
-function loadPersistedWorkspace(): PersistedWorkspace {
+function buildPreloadedWorkspace(): PersistedWorkspace {
   const defaultRawText = SAMPLE_PRESETS[0]?.rawText ?? "";
-  const preloaded: PersistedWorkspace = {
+  const cached = defaultRawText
+    ? getCachedSampleExtraction(defaultRawText)
+    : null;
+  const v1Brief = cached ? verifyBrief(defaultRawText, cached) : null;
+  return {
     rawText: defaultRawText,
-    v1Brief: null,
+    v1Brief,
     v2Brief: null,
     briefDelta: null,
     activeBriefView: "v1",
+    userCleared: false,
   };
+}
+
+function loadPersistedWorkspace(): PersistedWorkspace {
+  const preloaded = buildPreloadedWorkspace();
   const empty: PersistedWorkspace = {
     rawText: "",
     v1Brief: null,
     v2Brief: null,
     briefDelta: null,
     activeBriefView: "v1",
+    userCleared: true,
   };
 
   try {
@@ -190,10 +201,11 @@ function loadPersistedWorkspace(): PersistedWorkspace {
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) {
       window.localStorage.removeItem(STORAGE_KEY);
-      return empty;
+      return preloaded;
     }
 
     const rawText = typeof parsed.rawText === "string" ? parsed.rawText : "";
+    const userCleared = parsed.userCleared === true;
 
     // Backwards-compatible migration from v1 single-brief key (`verifiedBrief`)
     const candidateV1 = parsed.v1Brief ?? parsed.verifiedBrief;
@@ -203,8 +215,12 @@ function loadPersistedWorkspace(): PersistedWorkspace {
         v1Brief = candidateV1;
       } else {
         window.localStorage.removeItem(STORAGE_KEY);
-        return empty;
+        return preloaded;
       }
+    }
+
+    if (!userCleared && rawText.trim().length === 0 && v1Brief === null) {
+      return preloaded;
     }
 
     const v2Brief =
@@ -226,15 +242,29 @@ function loadPersistedWorkspace(): PersistedWorkspace {
         ? rawView
         : "v1";
 
-    return { rawText, v1Brief, v2Brief, briefDelta, activeBriefView };
+    return {
+      rawText,
+      v1Brief,
+      v2Brief,
+      briefDelta,
+      activeBriefView,
+      userCleared,
+    };
   } catch {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // Ignore storage cleanup errors.
     }
-    return empty;
+    return userClearedFallback(empty, preloaded);
   }
+}
+
+function userClearedFallback(
+  _empty: PersistedWorkspace,
+  preloaded: PersistedWorkspace
+): PersistedWorkspace {
+  return preloaded;
 }
 
 function isCoreSlot(slot: string): slot is CoreSlot {
@@ -300,6 +330,9 @@ export default function App() {
     useState<ExportTab>("markdown");
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
   const [showAllRisks, setShowAllRisks] = useState(false);
+  const [userCleared, setUserCleared] = useState(
+    Boolean(initial.userCleared)
+  );
   const [mobilePane, setMobilePane] = useState<"input" | "brief">("input");
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const isAnalyzingLockRef = useRef(false);
@@ -336,12 +369,13 @@ export default function App() {
         v2Brief,
         briefDelta,
         activeBriefView,
+        userCleared,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors cleanly.
     }
-  }, [rawText, v1Brief, v2Brief, briefDelta, activeBriefView]);
+  }, [rawText, v1Brief, v2Brief, briefDelta, activeBriefView, userCleared]);
 
   useEffect(() => {
     if (!focusedCardId) return;
@@ -366,21 +400,7 @@ export default function App() {
   );
 
   const handleSelectPreset = (preset: SamplePreset) => {
-    if (isAnalyzingLockRef.current || isAnalyzing) return;
-    setRawText(preset.rawText);
-    setV1Brief(null);
-    setV2Brief(null);
-    setBriefDelta(null);
-    setActiveBriefView("v1");
-    setActiveSourceOrigin("initial");
-    setActiveSpan(null);
-    setFocusedCardId(null);
-    setActiveFilter("all");
-    setShowAllRisks(false);
-    setViewMode("edit");
-    setError(null);
-    setPreflightNotice(null);
-    addToast(`Loaded "${preset.label}" sample`, "info");
+    void handleTrySamplePreset(preset);
   };
 
   const handleTrySamplePreset = async (preset: SamplePreset) => {
@@ -396,6 +416,7 @@ export default function App() {
     lastAnalyzeAtRef.current = now;
     isAnalyzingLockRef.current = true;
     setIsAnalyzing(true);
+    setUserCleared(false);
     setRawText(preset.rawText);
     setError(null);
     setPreflightNotice(null);
@@ -415,7 +436,7 @@ export default function App() {
         setActiveSourceOrigin("initial");
         setViewMode("grounding");
         setMobilePane("brief");
-        addToast(`"${preset.label}" extracted & verified`);
+        addToast(`"${preset.label}" loaded & verified`);
         return;
       }
 
@@ -448,6 +469,7 @@ export default function App() {
   };
 
   const handleReset = () => {
+    setUserCleared(true);
     setRawText("");
     setV1Brief(null);
     setV2Brief(null);
@@ -463,16 +485,14 @@ export default function App() {
     setPreflightNotice(null);
     setIsExportOpen(false);
     setIsReplyModalOpen(false);
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage errors cleanly.
-    }
-    addToast("Workspace reset", "info");
+    addToast("Workspace cleared", "info");
   };
 
   const handleChangeRawText = (value: string) => {
     setRawText(value);
+    if (value.trim().length > 0) {
+      setUserCleared(false);
+    }
     if (preflightNotice) setPreflightNotice(null);
     if (error) setError(null);
   };
@@ -484,6 +504,7 @@ export default function App() {
         addToast("Clipboard is empty", "info");
         return;
       }
+      setUserCleared(false);
       setRawText(text.replace(/\r\n?/g, "\n"));
       setError(null);
       setPreflightNotice(null);
@@ -494,9 +515,19 @@ export default function App() {
   };
 
   const handleClearInput = () => {
+    setUserCleared(true);
     setRawText("");
+    setV1Brief(null);
+    setV2Brief(null);
+    setBriefDelta(null);
+    setActiveBriefView("v1");
+    setActiveSourceOrigin("initial");
+    setActiveSpan(null);
+    setFocusedCardId(null);
+    setViewMode("edit");
     setError(null);
     setPreflightNotice(null);
+    addToast("Cleared — ready for a new brief", "info");
   };
 
   const handleTrimToLimit = () => {
@@ -1163,14 +1194,6 @@ export default function App() {
     setMobilePane("brief");
   };
 
-  const handleUpdateProjectTitle = (nextTitle: string) => {
-    updateActiveBrief((prev) => ({
-      ...prev,
-      projectTitle: nextTitle,
-    }));
-    addToast("Project title updated", "info");
-  };
-
   const handleAnalyzePreloadedOrSample = () => {
     if (rawText.trim().length > 0) {
       void handleAnalyze();
@@ -1199,7 +1222,7 @@ export default function App() {
           activeBriefView={activeBriefView}
           isAnalyzing={isAnalyzing}
           onChangeBriefView={handleChangeBriefView}
-          onUpdateProjectTitle={handleUpdateProjectTitle}
+          onChangeProjectType={handleChangeProjectType}
           onOpenReplyModal={handleOpenReplyModal}
           onOpenSignOff={handleOpenQuickSignOffTab}
           onCopySignOffLink={handleCopyQuickSignOffLink}

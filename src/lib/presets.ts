@@ -1,15 +1,16 @@
 export interface SamplePreset {
   id: string;
   label: string;
+  shortLabel?: string;
   sourceType: "Call Notes" | "WhatsApp Chat" | "Client Email";
   description: string;
   rawText: string;
 }
 
-export const SAMPLE_PRESETS: readonly SamplePreset[] = [
+export const WORKSPACE_SCENARIOS: readonly SamplePreset[] = [
   {
     id: "b2b-saas-mvp",
-    label: "B2B SaaS MVP",
+    label: "B2B SaaS MVP (Web App)",
     sourceType: "Call Notes",
     description:
       "Founder call notes with timeline contradiction, unbounded scope ('etc.', 'similar to Linear'), and missing budget.",
@@ -29,7 +30,7 @@ export const SAMPLE_PRESETS: readonly SamplePreset[] = [
   },
   {
     id: "hinglish-mobile-app",
-    label: "Hinglish Mobile App",
+    label: "FitPulse App (Hinglish Mobile)",
     sourceType: "WhatsApp Chat",
     description:
       "Hinglish WhatsApp chat with ₹45,000 budget, vague UX terms ('fast & user-friendly'), and embedded 500+ studio members audience.",
@@ -41,7 +42,7 @@ export const SAMPLE_PRESETS: readonly SamplePreset[] = [
   },
   {
     id: "multi-stakeholder-thread",
-    label: "Multi-Stakeholder Thread",
+    label: "Kaveri Launch (Multi-Stakeholder)",
     sourceType: "Client Email",
     description:
       "Multi-stakeholder email thread with firm Shopify 45-SKU scope, November 15 deadline, ₹1,20,000 vs ₹1,50,000 conflict, and competing approvers.",
@@ -57,4 +58,40 @@ Following up with inputs from Rohan (Founder) and Sneha (Marketing Lead):
 - Budget notes: Rohan approved ₹1,20,000 fixed project budget, while Sneha noted ₹1,50,000 if custom ingredient quiz is included.
 - Approval: Rohan reviews commercial scope and Sneha reviews visual brand sign-off.`,
   },
+  {
+    id: "dental-website",
+    label: "Dental Website (₹ INR Budget)",
+    sourceType: "WhatsApp Chat",
+    description:
+      "Boutique dental clinic website redesign with ₹45,000 fixed budget, 5-page scope, and missing copywriting, CMS, and approval owner.",
+    rawText: `WhatsApp Inquiry — BrightSmile Dental Clinic Website
+
+Hi! We want to redesign our clinic website for new patients looking for cosmetic and pediatric dentistry.
+- Primary goal: Increase online appointment inquiries from local families by 35%.
+- Pages needed: Home, Treatments, Doctors, Blog, and Contact with an online appointment booking form.
+- Style note: Should look modern and clean on mobile and desktop.
+- Budget: ₹45,000 fixed budget approved for the initial website build.
+- Target launch: Go live by November 30 before our winter dental camp.
+- Copywriting, domain access, and final approver name are still to be shared once we confirm kickoff.`,
+  },
+  {
+    id: "ops-sync-bot",
+    label: "Ops Sync Bot (Automation Tool)",
+    sourceType: "Client Email",
+    description:
+      "RevOps Typeform-to-HubSpot workflow automation brief missing webhook rate limits, retry SLA, and approved budget.",
+    rawText: `Subject: Ops Sync Bot — Automated Lead Routing Workflow
+
+Hey team,
+
+We need an automated Ops Sync Bot to stop our sales reps from manually copying Typeform leads into HubSpot and Slack.
+- Goal: Route inbound B2B demo requests into HubSpot CRM and alert the assigned rep within seconds.
+- Target users: 18 B2B SDRs and RevOps managers.
+- Scope: Listen for Typeform submission webhooks, enrich company domain via Clearbit, upsert HubSpot contact & deal records, and post notifications in #inbound-leads.
+- Technical note: Must handle API rate limits gracefully with retry logic.
+- Timeline: Target pilot launch by December 10 ahead of Q1 pipeline planning.`,
+  },
 ] as const;
+
+export const SAMPLE_PRESETS: readonly SamplePreset[] =
+  WORKSPACE_SCENARIOS.slice(0, 3);
