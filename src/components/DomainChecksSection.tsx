@@ -141,7 +141,7 @@ export function DomainChecksSection({
                         }
                       }}
                       placeholder={`Add confirmed ${item.label.toLowerCase()} note...`}
-                      className="flex-1 rounded-lg border border-[#E6E5E0] bg-[#FAF9F6]/60 px-2.5 py-1.5 text-xs text-[#18181B] placeholder:text-[#64748B]/70 focus:border-[#18181B] focus:bg-white focus:outline-none"
+                      className="flex-1 rounded-lg border border-[#CBD5E1] bg-[#FAF9F6]/60 px-2.5 py-1.5 text-xs text-[#18181B] placeholder:text-slate-500 focus:border-[#18181B] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"

@@ -259,7 +259,7 @@ export function ClientReplyModal({
             value={replyText}
             onChange={(e) => setReplyText(normalizeLineEndings(e.target.value))}
             placeholder={`Paste the client's reply here, or click "Load Sample Client Reply" above...`}
-            className="w-full rounded-lg border border-[#E6E5E0] bg-[#FAF9F6]/60 p-3.5 text-[13px] leading-relaxed text-[#18181B] placeholder:text-[#64748B]/70 focus:border-[#18181B] focus:bg-white focus:outline-none"
+            className="w-full rounded-lg border border-[#CBD5E1] bg-[#FAF9F6]/60 p-3.5 text-[13px] leading-relaxed text-[#18181B] placeholder:text-slate-500 focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
 

@@ -352,7 +352,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                   value={approverName}
                   onChange={(e) => setApproverName(e.target.value)}
                   placeholder="e.g., Dr. Priya Nair"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-[#FAF9F6]/60 px-3 py-2 text-xs text-[#18181B] placeholder:text-slate-500 focus:border-[#059669] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -365,7 +365,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                   value={approverRole}
                   onChange={(e) => setApproverRole(e.target.value)}
                   placeholder="e.g., Founder / Clinic Director"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-[#FAF9F6]/60 px-3 py-2 text-xs text-[#18181B] placeholder:text-slate-500 focus:border-[#059669] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>

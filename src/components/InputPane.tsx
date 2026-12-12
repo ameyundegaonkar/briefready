@@ -23,6 +23,14 @@ export const MAX_INPUT_CHARS = MAX_BRIEF_CHARS;
 
 export type HighlightTone = "confirmed" | "unclear";
 
+const SCENARIO_DISPLAY_LABELS: Record<string, string> = {
+  "b2b-saas-mvp": "1. B2B SaaS MVP",
+  "hinglish-mobile-app": "2. FitPulse App (Hinglish)",
+  "multi-stakeholder-thread": "3. Kaveri Launch (Multi-Stakeholder)",
+  "dental-website": "4. Dental Website (₹ INR)",
+  "ops-sync-bot": "5. Ops Sync Bot (Automation)",
+};
+
 const INLINE_STAGES = [
   "1. Extracting scope",
   "2. Verifying offsets",
@@ -320,7 +328,7 @@ export function InputPane({
         if (file) void handleFileUpload(file);
       }}
       className={`flex flex-col rounded-xl border bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-colors lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-5.75rem)] ${
-        isDraggingOver ? "border-[#18181B] ring-1 ring-[#18181B]" : "border-[#E6E5E0]"
+        isDraggingOver ? "border-[#18181B] ring-1 ring-[#18181B]" : "border-[#CBD5E1]"
       }`}
     >
       {/* Card Header + Sample Scenarios + File Dropzone */}
@@ -331,7 +339,7 @@ export function InputPane({
               Client Message or Thread
             </h2>
             {uploadedFileName && (
-              <span className="max-w-[140px] truncate rounded border border-[#E6E5E0] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[10px] text-[#64748B]">
+              <span className="max-w-[140px] truncate rounded border border-[#CBD5E1] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-700">
                 {uploadedFileName}
               </span>
             )}
@@ -343,9 +351,9 @@ export function InputPane({
               disabled={isAnalyzing || isParsingFile}
               onClick={onPasteFromClipboard}
               title="Paste raw client text from clipboard"
-              className="inline-flex items-center gap-1 rounded-full border border-[#E6E5E0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:opacity-45"
             >
-              <ClipboardPaste className="h-3 w-3 text-[#64748B]" />
+              <ClipboardPaste className="h-3 w-3 text-slate-600" />
               <span>Paste</span>
             </button>
 
@@ -358,7 +366,7 @@ export function InputPane({
                 onClearInput();
               }}
               title="Clear current brief and start fresh"
-              className="inline-flex items-center gap-1 rounded-full border border-[#D4D3CE] bg-white px-2.5 py-1 text-[11px] font-medium text-[#3F3F46] transition-colors hover:border-rose-200 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-rose-300 hover:bg-[#FFF1F2] hover:text-[#E11D48] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Eraser className="h-3 w-3" />
               <span>Clear / New Brief</span>
@@ -368,7 +376,7 @@ export function InputPane({
               <div
                 role="tablist"
                 aria-label="Edit or view grounded highlights"
-                className="inline-flex rounded-full border border-[#E6E5E0] bg-[#FAF9F6] p-0.5"
+                className="inline-flex rounded-full border border-[#CBD5E1] bg-[#FAF9F6] p-0.5"
               >
                 <button
                   type="button"
@@ -377,8 +385,8 @@ export function InputPane({
                   onClick={() => onChangeViewMode("edit")}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                     viewMode === "edit"
-                      ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                      : "text-[#64748B] hover:text-[#18181B]"
+                      ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                      : "text-slate-600 hover:text-[#18181B]"
                   }`}
                 >
                   <PencilLine className="h-3 w-3" />
@@ -391,8 +399,8 @@ export function InputPane({
                   onClick={() => onChangeViewMode("grounding")}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                     viewMode === "grounding"
-                      ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                      : "text-[#64748B] hover:text-[#18181B]"
+                      ? "bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                      : "text-slate-600 hover:text-[#18181B]"
                   }`}
                 >
                   <Highlighter className="h-3 w-3 text-[#059669]" />
@@ -407,80 +415,84 @@ export function InputPane({
         </div>
 
         {/* Explicit "Load a Sample Scenario:" Bar (5 scenarios) */}
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-semibold text-[#3F3F46]">
-            Load a Sample Scenario:
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {WORKSPACE_SCENARIOS.map((preset) => {
-              const isActive = rawText === preset.rawText;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  disabled={isAnalyzing || isParsingFile}
-                  onClick={() => {
-                    if (isAnalyzing || isParsingFile) return;
-                    setUploadedFileName(null);
-                    setFileError(null);
-                    onSelectPreset(preset);
-                  }}
-                  title={preset.description}
-                  className={`rounded-lg border px-2.5 py-1 text-left text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                    isActive
-                      ? "border-[#18181B] bg-[#18181B] text-white"
-                      : "border-[#D4D3CE] bg-[#FAF9F6] text-[#18181B] hover:border-[#18181B]/50 hover:bg-white"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Explicit File Upload Dropzone */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[#D6D4CE] bg-[#FAF9F6]/80 px-3 py-2">
-          <div className="flex min-w-0 items-start gap-2">
-            {isParsingFile ? (
-              <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#18181B]" />
-            ) : (
-              <FileUp className="mt-0.5 h-4 w-4 shrink-0 text-[#64748B]" />
-            )}
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[#18181B]">
-                Upload Discovery Thread (.txt, .eml, or .pdf)
-              </p>
-              <p className="text-[11px] text-[#64748B]">
-                {isParsingFile
-                  ? "Extracting text and normalizing line endings..."
-                  : "Drag & drop an email, WhatsApp/Slack export, or brief PDF here."}
-              </p>
+        <div data-tour="input-presets" className="space-y-3">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold text-slate-700">
+              Load a Sample Scenario:
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {WORKSPACE_SCENARIOS.map((preset) => {
+                const isActive = rawText === preset.rawText;
+                const displayLabel =
+                  SCENARIO_DISPLAY_LABELS[preset.id] ?? preset.label;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={isAnalyzing || isParsingFile}
+                    onClick={() => {
+                      if (isAnalyzing || isParsingFile) return;
+                      setUploadedFileName(null);
+                      setFileError(null);
+                      onSelectPreset(preset);
+                    }}
+                    title={preset.description}
+                    className={`rounded-lg border px-2.5 py-1 text-left text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                      isActive
+                        ? "border-[#18181B] bg-[#18181B] text-white"
+                        : "border-[#CBD5E1] bg-[#FAF9F6] text-[#18181B] hover:border-[#18181B]/60 hover:bg-white"
+                    }`}
+                  >
+                    {displayLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".txt,.eml,.pdf"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleFileUpload(file);
-                e.target.value = "";
-              }}
-            />
-            <button
-              type="button"
-              disabled={isAnalyzing || isParsingFile}
-              onClick={() => fileInputRef.current?.click()}
-              title="Browse for a .txt, .eml, or .pdf file"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E0] bg-white px-3 py-1 text-[11px] font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <Upload className="h-3 w-3 text-[#64748B]" />
-              <span>Browse File</span>
-            </button>
+          {/* Explicit File Upload Dropzone */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[#94A3B8] bg-[#FAF9F6] px-3 py-2">
+            <div className="flex min-w-0 items-start gap-2">
+              {isParsingFile ? (
+                <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#18181B]" />
+              ) : (
+                <FileUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
+              )}
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#18181B]">
+                  Upload Discovery Thread (.txt, .eml, or .pdf)
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  {isParsingFile
+                    ? "Extracting text and normalizing line endings..."
+                    : "Drag & drop an email, WhatsApp/Slack export, or brief PDF here."}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".txt,.eml,.pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleFileUpload(file);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                disabled={isAnalyzing || isParsingFile}
+                onClick={() => fileInputRef.current?.click()}
+                title="Browse for a .txt, .eml, or .pdf file"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[11px] font-medium text-[#18181B] transition-colors hover:bg-[#FAF9F6] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Upload className="h-3 w-3 text-slate-600" />
+                <span>Browse File</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -695,7 +707,7 @@ export function InputPane({
               onChangeRawText(normalizeLineEndings(e.target.value))
             }
             placeholder="Paste a raw client email, WhatsApp/Slack thread, or call note—or drop a .txt, .eml, or .pdf file anywhere here..."
-            className="min-h-[300px] w-full flex-1 resize-y rounded-lg border border-[#E6E5E0] bg-white p-4 text-[13px] leading-relaxed text-[#18181B] placeholder:text-[#64748B]/70 focus:border-[#18181B] focus:outline-none disabled:bg-[#FAF9F6] disabled:text-[#64748B] lg:min-h-[380px] lg:resize-none"
+            className="min-h-[300px] w-full flex-1 resize-y rounded-lg border border-[#CBD5E1] bg-white p-4 text-[13px] leading-relaxed text-[#18181B] placeholder:text-slate-500 focus:border-[#18181B] focus:outline-none disabled:bg-[#FAF9F6] disabled:text-slate-600 lg:min-h-[380px] lg:resize-none"
           />
         )}
       </div>
@@ -771,6 +783,7 @@ export function InputPane({
 
         <button
           type="button"
+          data-tour="analyze-cta"
           disabled={!canAnalyze}
           onClick={onAnalyze}
           title="Extract 7 scope pillars and verify every quote against exact character offsets"

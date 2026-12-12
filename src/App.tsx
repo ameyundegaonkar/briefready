@@ -27,6 +27,7 @@ import { ClientReplyModal } from "./components/ClientReplyModal";
 import { DiffView } from "./components/DiffView";
 import { SignOffView } from "./components/SignOffView";
 import { PrintableBrief } from "./components/PrintableBrief";
+import { ProductTour } from "./components/ProductTour";
 import {
   ToastContainer,
   type ToastMessage,
@@ -64,7 +65,7 @@ import {
   type VerifiedRequirement,
 } from "./types/brief";
 
-const STORAGE_KEY = "briefready_workspace_v2";
+const STORAGE_KEY = "briefready_workspace_v3";
 
 type FilterTab = "all" | "confirmed" | "unclear" | "missing";
 type BriefVersionView = "v1" | "v2" | "diff";
@@ -168,46 +169,28 @@ function isValidVerifiedBrief(value: unknown): value is VerifiedBrief {
   return true;
 }
 
-function buildPreloadedWorkspace(): PersistedWorkspace {
-  const defaultRawText = SAMPLE_PRESETS[0]?.rawText ?? "";
-  const cached = defaultRawText
-    ? getCachedSampleExtraction(defaultRawText)
-    : null;
-  const v1Brief = cached ? verifyBrief(defaultRawText, cached) : null;
-  return {
-    rawText: defaultRawText,
-    v1Brief,
-    v2Brief: null,
-    briefDelta: null,
-    activeBriefView: "v1",
-    userCleared: false,
-  };
-}
-
 function loadPersistedWorkspace(): PersistedWorkspace {
-  const preloaded = buildPreloadedWorkspace();
   const empty: PersistedWorkspace = {
     rawText: "",
     v1Brief: null,
     v2Brief: null,
     briefDelta: null,
     activeBriefView: "v1",
-    userCleared: true,
+    userCleared: false,
   };
 
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return preloaded;
+    if (raw === null) return empty;
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) {
       window.localStorage.removeItem(STORAGE_KEY);
-      return preloaded;
+      return empty;
     }
 
     const rawText = typeof parsed.rawText === "string" ? parsed.rawText : "";
     const userCleared = parsed.userCleared === true;
 
-    // Backwards-compatible migration from v1 single-brief key (`verifiedBrief`)
     const candidateV1 = parsed.v1Brief ?? parsed.verifiedBrief;
     let v1Brief: VerifiedBrief | null = null;
     if (candidateV1 !== null && candidateV1 !== undefined) {
@@ -215,12 +198,8 @@ function loadPersistedWorkspace(): PersistedWorkspace {
         v1Brief = candidateV1;
       } else {
         window.localStorage.removeItem(STORAGE_KEY);
-        return preloaded;
+        return empty;
       }
-    }
-
-    if (!userCleared && rawText.trim().length === 0 && v1Brief === null) {
-      return preloaded;
     }
 
     const v2Brief =
@@ -256,15 +235,8 @@ function loadPersistedWorkspace(): PersistedWorkspace {
     } catch {
       // Ignore storage cleanup errors.
     }
-    return userClearedFallback(empty, preloaded);
+    return empty;
   }
-}
-
-function userClearedFallback(
-  _empty: PersistedWorkspace,
-  preloaded: PersistedWorkspace
-): PersistedWorkspace {
-  return preloaded;
 }
 
 function isCoreSlot(slot: string): slot is CoreSlot {
@@ -329,6 +301,7 @@ export default function App() {
   const [exportInitialTab, setExportInitialTab] =
     useState<ExportTab>("markdown");
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(false);
   const [showAllRisks, setShowAllRisks] = useState(false);
   const [userCleared, setUserCleared] = useState(
     Boolean(initial.userCleared)
@@ -1228,6 +1201,7 @@ export default function App() {
           onCopySignOffLink={handleCopyQuickSignOffLink}
           onReset={handleReset}
           onOpenExport={() => handleOpenExport("markdown")}
+          onOpenTour={() => setIsTourOpen(true)}
         />
 
         {/* Mobile / Tablet Pane Switcher (<1024px) */}
@@ -1831,6 +1805,19 @@ export default function App() {
             onSubmitReply={handleSubmitClientReply}
           />
         )}
+
+        <ProductTour
+          isOpen={isTourOpen}
+          isAnalyzing={isAnalyzing}
+          onClose={() => setIsTourOpen(false)}
+          onLoadSample1={() => {
+            const first = SAMPLE_PRESETS[0];
+            if (first) {
+              void handleTrySamplePreset(first);
+              setIsTourOpen(false);
+            }
+          }}
+        />
 
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </div>
