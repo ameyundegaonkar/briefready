@@ -85,9 +85,12 @@ export async function saveSignOffState(
   storage: "upstash-redis" | "memory-fallback" | "local";
 }> {
   const cleanId = typeof state.briefId === "string" ? state.briefId.trim() : "";
+  if (!cleanId) {
+    throw new Error("A unique briefId is required to save client sign-off.");
+  }
   const record: SignOffSyncState = {
     ...state,
-    briefId: cleanId || "briefready-default",
+    briefId: cleanId,
     updatedAt: new Date().toISOString(),
   };
 

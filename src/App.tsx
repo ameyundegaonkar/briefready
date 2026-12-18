@@ -59,6 +59,7 @@ import { analyzeScopeRisks } from "./lib/riskRadar";
 import {
   buildSignOffUrl,
   decodeSignOffHash,
+  generateUniqueBriefId,
   getBriefId,
   hasSignOffHash,
 } from "./lib/signoffCodec";
@@ -646,13 +647,18 @@ export default function App() {
     );
     const cachedClientHit = getCachedClientBrief(cacheKey);
     if (cachedClientHit) {
-      setV1Brief(cachedClientHit);
+      const freshSessionBrief: VerifiedBrief = {
+        ...cachedClientHit,
+        briefId: generateUniqueBriefId(cachedClientHit.projectTitle),
+      };
+      setSignOffState(null);
+      setV1Brief(freshSessionBrief);
       setV2Brief(null);
       setBriefDelta(null);
       setActiveBriefView("v1");
       setActiveSourceOrigin("initial");
-      if (cachedClientHit.sources && cachedClientHit.sources.length > 0) {
-        setActiveSourceId(cachedClientHit.sources[0].sourceId);
+      if (freshSessionBrief.sources && freshSessionBrief.sources.length > 0) {
+        setActiveSourceId(freshSessionBrief.sources[0].sourceId);
       }
       setActiveFilter("all");
       setViewMode("grounding");
@@ -660,10 +666,12 @@ export default function App() {
       isAnalyzingLockRef.current = false;
       setIsAnalyzing(false);
       addToast(
-        cachedClientHit.isOfflineDemoFallback
+        freshSessionBrief.isOfflineDemoFallback
           ? "Loaded Cached Snapshot (Demo Mode · ~0ms)"
           : `Loaded cached brief (~0ms)${
-              cachedClientHit.modelUsed ? ` · ${cachedClientHit.modelUsed}` : ""
+              freshSessionBrief.modelUsed
+                ? ` · ${freshSessionBrief.modelUsed}`
+                : ""
             }`,
         "info"
       );

@@ -35,9 +35,11 @@ function getKvConfig(): { url: string; token: string } | null {
 }
 
 function buildKvKey(briefId: string): string {
-  const safe = briefId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 96);
-  return `briefready:signoff:${safe}`;
+  const safe = briefId.trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 96);
+  return `signoff:${safe}`;
 }
+
+const SIGNOFF_TTL_SECONDS = 604800; // 7 days
 
 async function kvGet(briefId: string): Promise<SignOffSyncRecord | null> {
   const cfg = getKvConfig();
@@ -77,14 +79,21 @@ async function kvSet(briefId: string, record: SignOffSyncRecord): Promise<void> 
     return;
   }
 
-  const key = encodeURIComponent(buildKvKey(briefId));
-  const value = encodeURIComponent(JSON.stringify(record));
-  // Store with 30-day TTL (2592000 seconds)
-  const resp = await fetch(`${cfg.url}/set/${key}/${value}?EX=2592000`, {
+  const key = buildKvKey(briefId);
+  // Store strictly under signoff:${briefId} with a 7-day TTL (ex: 604800)
+  const resp = await fetch(`${cfg.url}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${cfg.token}`,
+      "Content-Type": "application/json",
     },
+    body: JSON.stringify([
+      "SET",
+      key,
+      JSON.stringify(record),
+      "EX",
+      SIGNOFF_TTL_SECONDS,
+    ]),
   });
 
   if (!resp.ok) {
@@ -135,8 +144,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const briefId =
         typeof body.briefId === "string" ? body.briefId.trim() : "";
-      if (!briefId) {
-        return res.status(400).json({ error: "'briefId' is required." });
+      if (!briefId || briefId.length > 160) {
+        return res.status(400).json({ error: "Valid 'briefId' is required." });
       }
 
       const record: SignOffSyncRecord = {

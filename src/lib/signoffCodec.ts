@@ -15,6 +15,28 @@ import { getSelectedQuestions } from "./questions";
 
 const SIGNOFF_HASH_PREFIX = "#signoff=";
 
+export function generateUniqueBriefId(projectTitle: string): string {
+  const slug =
+    projectTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 28) || "brief";
+
+  let suffix = "";
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    suffix = globalThis.crypto.randomUUID().slice(0, 8);
+  } else if (typeof globalThis.crypto?.getRandomValues === "function") {
+    const buf = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(buf);
+    suffix = buf[0].toString(16).padStart(8, "0").slice(0, 8);
+  } else {
+    suffix = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+  }
+
+  return `${slug}-${suffix}`;
+}
+
 export function computeBriefId(projectTitle: string, rawText: string): string {
   const input = `${projectTitle.trim().toLowerCase()}::${rawText.trim()}`;
   let hash = 2166136261;

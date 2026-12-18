@@ -21,6 +21,7 @@ import {
   type VerifiedSlotDetection,
 } from "../types/brief";
 import { evaluateDomainChecks, inferProjectType } from "./projectProfiles";
+import { generateUniqueBriefId } from "./signoffCodec";
 
 const SUBJECTIVE_BUZZWORD_PATTERN =
   /\b(modern|clean|minimal|minimalist|fast|asap|soon|quick|quickly|user[- ]friendly|intuitive|scalable|flexible|best|nice|sleek|responsive|affordable|reasonable|standard|simple|smooth|premium)\b/gi;
@@ -1564,6 +1565,7 @@ export function verifyBrief(
     sourceOrigin?: SourceOrigin;
     sources?: DiscoverySource[];
     isOfflineDemoFallback?: boolean;
+    briefId?: string;
   }
 ): VerifiedBrief {
   const sourceOrigin: SourceOrigin = options?.sourceOrigin ?? "initial";
@@ -1654,8 +1656,16 @@ export function verifyBrief(
     };
   });
 
+  const resolvedTitle =
+    rawResponse.projectTitle.trim() || "Untitled Project Brief";
+
   return {
-    projectTitle: rawResponse.projectTitle.trim() || "Untitled Project Brief",
+    briefId:
+      options?.briefId?.trim() ||
+      (sourceOrigin === "initial"
+        ? generateUniqueBriefId(resolvedTitle)
+        : undefined),
+    projectTitle: resolvedTitle,
     projectType,
     projectTypeOverridden: false,
     rawText: combinedRawText,
