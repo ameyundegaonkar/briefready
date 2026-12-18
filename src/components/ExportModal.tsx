@@ -30,6 +30,7 @@ interface ExportModalProps {
   initialTab?: ExportTab;
   onClose: () => void;
   onNotify: (message: string, tone?: "success" | "info" | "error") => void;
+  onSignOffLinkGenerated?: () => void;
 }
 
 function buildDownloadFilename(projectTitle: string): string {
@@ -67,6 +68,7 @@ export function ExportModal({
   initialTab = "markdown",
   onClose,
   onNotify,
+  onSignOffLinkGenerated,
 }: ExportModalProps) {
   const [activeTab, setActiveTab] = useState<ExportTab>(initialTab);
   const [followUpTone, setFollowUpTone] = useState<FollowUpTone>("whatsapp");
@@ -128,11 +130,13 @@ export function ExportModal({
 
   const handleCopySignOffLink = async () => {
     const url = buildSignOffUrl(brief);
+    onSignOffLinkGenerated?.();
     await handleCopy(url, "signoff-link", "Shareable sign-off link copied");
   };
 
   const handleOpenSignOffNewTab = () => {
     const signOffUrl = buildSignOffUrl(brief);
+    onSignOffLinkGenerated?.();
     window.open(signOffUrl, "_blank", "noopener,noreferrer");
   };
 

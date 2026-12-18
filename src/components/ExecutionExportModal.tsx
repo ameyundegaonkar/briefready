@@ -16,6 +16,7 @@ import {
   buildExecutionCsv,
   buildExecutionWorkItems,
   buildGhCliScript,
+  buildSafeCsvFilename,
   createGitHubIssuesViaApi,
   type GitHubIssueCreateResult,
 } from "../lib/executionExport";
@@ -30,15 +31,6 @@ interface ExecutionExportModalProps {
 }
 
 export type ExecutionTab = "csv" | "github";
-
-function slugifyTitle(title: string): string {
-  return (
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "briefready-issues"
-  );
-}
 
 export function ExecutionExportModal({
   isOpen,
@@ -89,7 +81,7 @@ export function ExecutionExportModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${slugifyTitle(brief.projectTitle)}-linear-jira.csv`;
+    a.download = buildSafeCsvFilename(brief.projectTitle);
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -120,7 +112,13 @@ export function ExecutionExportModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${slugifyTitle(brief.projectTitle)}-create-issues.sh`;
+    const safeSlug =
+      brief.projectTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 64) || "briefready";
+    a.download = `${safeSlug}-create-issues.sh`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

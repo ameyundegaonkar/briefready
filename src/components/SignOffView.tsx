@@ -34,9 +34,10 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
   const [isSavingApproval, setIsSavingApproval] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
+  const [hasCheckedSync, setHasCheckedSync] = useState(false);
 
   const briefId = payload
-    ? payload.briefId ||
+    ? payload.briefId?.trim() ||
       computeBriefId(
         payload.projectTitle ?? "",
         JSON.stringify(payload.deliverables ?? [])
@@ -44,21 +45,30 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
     : "";
 
   useEffect(() => {
-    if (!payload || !briefId) return;
+    if (!payload || !briefId) {
+      setHasCheckedSync(true);
+      return;
+    }
     let active = true;
-    void fetchSignOffState(briefId).then(({ state }) => {
-      if (!active || !state) return;
-      setSyncState(state);
-      if (state.approvedBy) setApproverName(state.approvedBy);
-      if (state.approvedRole) setApproverRole(state.approvedRole);
-      if (state.clientNotes) setClientNotes(state.clientNotes);
-      if (
-        Array.isArray(state.checkedDeliverableIds) &&
-        state.checkedDeliverableIds.length > 0
-      ) {
-        setAcknowledgedKeys(new Set(state.checkedDeliverableIds));
-      }
-    });
+    void fetchSignOffState(briefId)
+      .then(({ state }) => {
+        if (!active) return;
+        setHasCheckedSync(true);
+        if (!state) return;
+        setSyncState(state);
+        if (state.approvedBy) setApproverName(state.approvedBy);
+        if (state.approvedRole) setApproverRole(state.approvedRole);
+        if (state.clientNotes) setClientNotes(state.clientNotes);
+        if (
+          Array.isArray(state.checkedDeliverableIds) &&
+          state.checkedDeliverableIds.length > 0
+        ) {
+          setAcknowledgedKeys(new Set(state.checkedDeliverableIds));
+        }
+      })
+      .catch(() => {
+        if (active) setHasCheckedSync(true);
+      });
     return () => {
       active = false;
     };
@@ -76,7 +86,17 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
     });
   };
 
-  if (!payload) {
+  const generatedAtMs = payload?.generatedAt
+    ? Date.parse(payload.generatedAt)
+    : NaN;
+  const isExpiredLink =
+    Boolean(payload) &&
+    hasCheckedSync &&
+    !syncState?.approved &&
+    Number.isFinite(generatedAtMs) &&
+    Date.now() - generatedAtMs > 7 * 86_400_000;
+
+  if (!payload || !briefId || isExpiredLink) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6 text-slate-900">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
@@ -84,11 +104,12 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
             <AlertTriangle className="h-5 w-5" />
           </div>
           <h1 className="mt-4 text-base font-bold text-slate-900">
-            Invalid or Corrupted Sign-Off Link
+            This approval link is invalid or expired
           </h1>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-            This shareable sign-off URL could not be decoded. Ask the sender for
-            a fresh link or open the BriefReady workspace directly.
+            This shareable sign-off URL could not be decoded or has expired. Ask
+            the sender for a fresh approval link or return to the BriefReady
+            workspace.
           </p>
           <button
             type="button"
@@ -96,7 +117,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
             className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Exit Sign-Off View / Edit in BriefReady
+            Return to Workspace
           </button>
         </div>
       </div>

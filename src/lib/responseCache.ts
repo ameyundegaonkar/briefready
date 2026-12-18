@@ -35,7 +35,13 @@ export function buildAnalysisCacheKey(
 
 export function getCachedClientBrief(key: string): VerifiedBrief | null {
   const mem = memoryBriefCache.get(key);
-  if (mem) return mem;
+  if (mem) {
+    const validatedMem = sanitizeVerifiedBrief(mem);
+    if (validatedMem) {
+      return validatedMem;
+    }
+    memoryBriefCache.delete(key);
+  }
 
   try {
     if (typeof window !== "undefined" && window.sessionStorage) {
@@ -78,7 +84,19 @@ export function setCachedClientBrief(key: string, brief: VerifiedBrief): void {
 }
 
 export function getCachedRawReply(key: string): RawExtractionResponse | null {
-  return memoryRawCache.get(key) ?? null;
+  const mem = memoryRawCache.get(key);
+  if (!mem) return null;
+  if (
+    typeof mem.projectTitle !== "string" ||
+    !Array.isArray(mem.candidates) ||
+    !Array.isArray(mem.deliverablesChecklist) ||
+    typeof mem.detectedSlots !== "object" ||
+    mem.detectedSlots === null
+  ) {
+    memoryRawCache.delete(key);
+    return null;
+  }
+  return mem;
 }
 
 export function setCachedRawReply(

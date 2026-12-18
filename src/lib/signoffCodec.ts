@@ -59,6 +59,36 @@ export function getBriefId(brief: VerifiedBrief): string {
     : computeBriefId(brief.projectTitle, brief.rawText);
 }
 
+export function computeBriefApprovalFingerprint(brief: VerifiedBrief): string {
+  return JSON.stringify({
+    title: brief.projectTitle,
+    type: brief.projectType ?? "General Software",
+    deliverables: (brief.deliverables ?? []).map((d) => ({
+      id: d.id,
+      item: d.item,
+      checked: d.checked,
+    })),
+    conflicts: (brief.conflicts ?? []).map((c) => ({
+      id: c.id,
+      status: c.resolutionStatus ?? "unresolved",
+    })),
+    requirements: (brief.requirements ?? []).map((r) => ({
+      id: r.id,
+      status: r.status,
+      statement: r.statement,
+      sup: r.supersededByConflictId ?? null,
+    })),
+    missingSlots: (brief.missingSlots ?? []).map((m) => ({
+      slot: m.slot,
+      resolved: m.isResolved,
+      answer: m.userAnswer ?? "",
+    })),
+    targetWorkingDays: brief.simulatorOverrides?.targetWorkingDays ?? null,
+    phaseByItemId: brief.simulatorOverrides?.phaseByItemId ?? {},
+    sizeByItemId: brief.simulatorOverrides?.sizeByItemId ?? {},
+  });
+}
+
 function getSlotLabel(slot: RequirementSlot): string {
   return slot === "other" ? "Additional Scope" : CORE_SLOT_LABELS[slot];
 }

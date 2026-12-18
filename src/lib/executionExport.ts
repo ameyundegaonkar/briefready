@@ -27,6 +27,15 @@ export interface GitHubIssueCreateResult {
   url: string;
 }
 
+export function buildSafeCsvFilename(projectTitle: string): string {
+  const slug = projectTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return `${slug || "briefready"}-linear-jira.csv`;
+}
+
 function escapeCsvCell(value: string | number): string {
   const str = String(value);
   if (/[",\r\n]/.test(str)) {

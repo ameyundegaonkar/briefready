@@ -296,6 +296,9 @@ export function inferSourceTypeFromFile(
 }
 
 export async function parseBriefFile(file: File): Promise<ParsedBriefFile> {
+  if (file.size === 0) {
+    throw new Error(`"${file.name}" is empty (0 bytes).`);
+  }
   if (file.size > MAX_FILE_BYTES) {
     throw new Error("File exceeds the 10 MB upload limit.");
   }
@@ -303,6 +306,9 @@ export async function parseBriefFile(file: File): Promise<ParsedBriefFile> {
   const lowerName = file.name.toLowerCase();
   if (lowerName.endsWith(".txt")) {
     const text = await parseTxtFile(file);
+    if (!text.trim()) {
+      throw new Error(`"${file.name}" contains no readable text.`);
+    }
     return {
       text,
       fileName: file.name,
@@ -312,6 +318,9 @@ export async function parseBriefFile(file: File): Promise<ParsedBriefFile> {
   }
   if (lowerName.endsWith(".eml")) {
     const text = await parseEmlFile(file);
+    if (!text.trim()) {
+      throw new Error(`"${file.name}" contains no readable email body text.`);
+    }
     return {
       text,
       fileName: file.name,
@@ -321,6 +330,11 @@ export async function parseBriefFile(file: File): Promise<ParsedBriefFile> {
   }
   if (lowerName.endsWith(".pdf")) {
     const text = await parsePdfFile(file);
+    if (!text.trim()) {
+      throw new Error(
+        `No readable text found in "${file.name}" — it looks like a scanned or image-only PDF. Paste the text directly or upload a text-based PDF.`
+      );
+    }
     return {
       text,
       fileName: file.name,

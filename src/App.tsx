@@ -58,6 +58,7 @@ import { getBriefReadinessMetrics } from "./lib/summaryFormatter";
 import { analyzeScopeRisks } from "./lib/riskRadar";
 import {
   buildSignOffUrl,
+  computeBriefApprovalFingerprint,
   decodeSignOffHash,
   generateUniqueBriefId,
   getBriefId,
@@ -72,7 +73,7 @@ import {
   setCachedRawReply,
 } from "./lib/responseCache";
 import { fetchSignOffState } from "./lib/signoffSync";
-import { buildExecutionCsv } from "./lib/executionExport";
+import { buildExecutionCsv, buildSafeCsvFilename } from "./lib/executionExport";
 import {
   sanitizeDiscoverySources,
   sanitizeVerifiedBrief,
@@ -279,6 +280,10 @@ export default function App() {
   const [showAllRisks, setShowAllRisks] = useState(false);
   const [expandedRiskId, setExpandedRiskId] = useState<string | null>(null);
   const [showModelDiagnostics, setShowModelDiagnostics] = useState(false);
+  const [copiedSignOffSnapshot, setCopiedSignOffSnapshot] = useState<{
+    briefId: string;
+    fingerprint: string;
+  } | null>(null);
   const [samplePulseTick, setSamplePulseTick] = useState(0);
   const [userCleared, setUserCleared] = useState(
     Boolean(initial.userCleared)
@@ -410,6 +415,8 @@ export default function App() {
     setV1Brief(null);
     setV2Brief(null);
     setBriefDelta(null);
+    setSignOffState(null);
+    setCopiedSignOffSnapshot(null);
     setActiveBriefView("v1");
     setActiveSourceOrigin("initial");
     setActiveSpan(null);
@@ -444,6 +451,8 @@ export default function App() {
     setV1Brief(null);
     setV2Brief(null);
     setBriefDelta(null);
+    setSignOffState(null);
+    setCopiedSignOffSnapshot(null);
     setActiveBriefView("v1");
     setActiveSourceOrigin("initial");
     setActiveSpan(null);
@@ -474,6 +483,7 @@ export default function App() {
     setV2Brief(null);
     setBriefDelta(null);
     setSignOffState(null);
+    setCopiedSignOffSnapshot(null);
     setActiveBriefView("v1");
     setActiveSourceOrigin("initial");
     setActiveSpan(null);
@@ -547,6 +557,8 @@ export default function App() {
     setV1Brief(null);
     setV2Brief(null);
     setBriefDelta(null);
+    setSignOffState(null);
+    setCopiedSignOffSnapshot(null);
     setActiveBriefView("v1");
     setActiveSourceOrigin("initial");
     setActiveSpan(null);
@@ -1463,16 +1475,11 @@ export default function App() {
   const handleQuickDownloadCsv = () => {
     if (!activeBrief) return;
     const csv = buildExecutionCsv(activeBrief);
-    const slug =
-      activeBrief.projectTitle
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "briefready";
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${slug}-linear-jira.csv`;
+    a.download = buildSafeCsvFilename(activeBrief.projectTitle);
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1485,9 +1492,17 @@ export default function App() {
     setIsExportOpen(true);
   };
 
+  const markSignOffLinkGenerated = (brief: VerifiedBrief) => {
+    setCopiedSignOffSnapshot({
+      briefId: getBriefId(brief),
+      fingerprint: computeBriefApprovalFingerprint(brief),
+    });
+  };
+
   const handleCopyQuickSignOffLink = async () => {
     if (!activeBrief) return;
     const url = buildSignOffUrl(activeBrief);
+    markSignOffLinkGenerated(activeBrief);
     try {
       await navigator.clipboard.writeText(url);
       addToast("Client approval link copied");
@@ -1506,6 +1521,7 @@ export default function App() {
 
   const handleOpenQuickSignOffTab = () => {
     if (!activeBrief) return;
+    markSignOffLinkGenerated(activeBrief);
     const signOffUrl = buildSignOffUrl(activeBrief);
     window.open(signOffUrl, "_blank", "noopener,noreferrer");
   };
@@ -1712,6 +1728,13 @@ export default function App() {
                   isRefreshingSignOff={isRefreshingSignOff}
                   onRefreshSignOff={() => void refreshSignOffStatus(true)}
                   isExecutionReady={isExecutionReady}
+                  isSignOffLinkStale={Boolean(
+                    activeBrief &&
+                      copiedSignOffSnapshot &&
+                      copiedSignOffSnapshot.briefId === activeBriefId &&
+                      copiedSignOffSnapshot.fingerprint !==
+                        computeBriefApprovalFingerprint(activeBrief)
+                  )}
                   onQuickDownloadCsv={handleQuickDownloadCsv}
                   onOpenExecutionExport={() => handleOpenExecutionExport("github")}
                   onChangeTitle={handleChangeProjectTitle}
@@ -2181,6 +2204,7 @@ export default function App() {
             initialTab={exportInitialTab}
             onClose={() => setIsExportOpen(false)}
             onNotify={addToast}
+            onSignOffLinkGenerated={() => markSignOffLinkGenerated(activeBrief)}
           />
         )}
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -34,6 +35,7 @@ interface OutputToolbarProps {
   isRefreshingSignOff?: boolean;
   onRefreshSignOff?: () => void;
   isExecutionReady?: boolean;
+  isSignOffLinkStale?: boolean;
   onQuickDownloadCsv?: () => void;
   onOpenExecutionExport?: () => void;
   onChangeTitle: (nextTitle: string) => void;
@@ -54,6 +56,7 @@ export function OutputToolbar({
   isRefreshingSignOff = false,
   onRefreshSignOff,
   isExecutionReady = false,
+  isSignOffLinkStale = false,
   onQuickDownloadCsv,
   onOpenExecutionExport,
   onChangeTitle,
@@ -526,6 +529,28 @@ export function OutputToolbar({
             </button>
           )}
       </div>
+
+      {isSignOffLinkStale && (
+        <div
+          role="status"
+          className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-[11px] text-amber-900"
+        >
+          <div className="flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+            <span>
+              Scope changed since link was generated — copy a fresh approval
+              link.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyLink()}
+            className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-950"
+          >
+            Copy fresh link
+          </button>
+        </div>
+      )}
     </section>
   );
 }

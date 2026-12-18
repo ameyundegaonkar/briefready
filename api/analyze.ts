@@ -137,6 +137,17 @@ function getServerCachedResponse(
   | null {
   const hit = serverResponseCache.get(key);
   if (!hit) return null;
+  const p = hit.payload;
+  if (
+    !p ||
+    typeof p.projectTitle !== "string" ||
+    !Array.isArray(p.candidates) ||
+    !Array.isArray(p.deliverablesChecklist) ||
+    !isRecord(p.detectedSlots)
+  ) {
+    serverResponseCache.delete(key);
+    return null;
+  }
   // Move to end for simple LRU refresh (1 hour TTL)
   if (Date.now() - hit.cachedAt > 3_600_000) {
     serverResponseCache.delete(key);
