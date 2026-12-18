@@ -128,6 +128,7 @@ export interface RawExtractionResponse {
   detectedSlots: Record<CoreSlot, string>;
   assumptions?: RawAssumptionExtraction[];
   conflicts?: RawConflictExtraction[];
+  modelUsed?: string;
 }
 
 export interface VerifiedRequirement {
@@ -284,6 +285,8 @@ export interface VerifiedBrief {
   customQuestions?: CustomQuestionItem[];
   questionConfig?: QuestionBuilderConfig;
   simulatorOverrides?: SimulatorOverrides;
+  modelUsed?: string;
+  isOfflineDemoFallback?: boolean;
   analyzedAt: string;
 }
 

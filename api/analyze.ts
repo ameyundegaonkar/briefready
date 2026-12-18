@@ -97,12 +97,30 @@ interface ReplyContextInput {
 const MAX_RAW_TEXT_LENGTH = 15000;
 const MAX_MULTI_SOURCE_TOTAL_LENGTH = 30000;
 const MAX_MULTI_SOURCE_COUNT = 12;
+const PER_ATTEMPT_TIMEOUT_MS = 12_000;
 
-const GEMINI_MODELS = [
+export const DEFAULT_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-2.5-flash-lite",
-  "gemini-3-flash-preview",
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
 ] as const;
+
+export function buildModelFallbackChain(
+  configuredModel = process.env.GEMINI_MODEL
+): string[] {
+  const custom = typeof configuredModel === "string" ? configuredModel.trim() : "";
+  const rawList = custom
+    ? [custom, ...DEFAULT_GEMINI_MODELS]
+    : [...DEFAULT_GEMINI_MODELS];
+  const seen = new Set<string>();
+  const chain: string[] = [];
+  for (const model of rawList) {
+    if (!model || seen.has(model)) continue;
+    seen.add(model);
+    chain.push(model);
+  }
+  return chain;
+}
 
 const SYSTEM_INSTRUCTION = `You are BriefReady, a strict requirements extraction engine for messy client notes, emails, Slack threads, meeting transcripts, and specification documents.
 
@@ -359,24 +377,88 @@ function sanitizeErrorMessage(err: unknown): string {
   return firstLine.slice(0, 220);
 }
 
-function isRateLimitError(err: unknown): boolean {
+function extractErrorStatus(err: unknown): number | null {
+  if (isRecord(err) && typeof err.status === "number") {
+    return err.status;
+  }
+  if (isRecord(err) && typeof err.code === "number") {
+    return err.code;
+  }
   const msg = err instanceof Error ? err.message : String(err);
+  const match = /\b(404|429|503|500|502|504)\b/.exec(msg);
+  return match ? Number.parseInt(match[1], 10) : null;
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const status = extractErrorStatus(err);
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   return (
-    msg.includes("429") ||
-    msg.includes("RESOURCE_EXHAUSTED") ||
-    msg.toLowerCase().includes("rate limit") ||
-    msg.toLowerCase().includes("quota")
+    status === 404 ||
+    msg.includes("not_found") ||
+    msg.includes("is not found") ||
+    msg.includes("not supported for generatecontent")
   );
 }
 
-function isTransientError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
+function isRateLimitError(err: unknown): boolean {
+  const status = extractErrorStatus(err);
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   return (
-    isRateLimitError(err) ||
-    msg.includes("503") ||
-    msg.includes("UNAVAILABLE") ||
-    msg.toLowerCase().includes("overloaded")
+    status === 429 ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("rate limit") ||
+    msg.includes("quota")
   );
+}
+
+function isTimeoutError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes("model_timeout") ||
+    msg.includes("timed out") ||
+    msg.includes("timeout") ||
+    msg.includes("aborted")
+  );
+}
+
+function isFailoverEligibleError(err: unknown): boolean {
+  const status = extractErrorStatus(err);
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    isModelNotFoundError(err) ||
+    isRateLimitError(err) ||
+    isTimeoutError(err) ||
+    status === 503 ||
+    status === 502 ||
+    status === 504 ||
+    msg.includes("unavailable") ||
+    msg.includes("overloaded")
+  );
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  model: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `MODEL_TIMEOUT: Gemini model "${model}" exceeded ${timeoutMs}ms limit.`
+        )
+      );
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 function parseIncomingSources(rawSources: unknown): IncomingDiscoverySource[] {
@@ -788,60 +870,89 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const ai = new GoogleGenAI({ apiKey });
     const contents = buildUserContents(rawText ?? "", sources, replyContext);
+    const modelChain = buildModelFallbackChain(process.env.GEMINI_MODEL);
     let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
       null;
+    let modelUsed: string | null = null;
     let lastError: unknown = null;
+    const failedModels: Array<{ model: string; reason: string }> = [];
 
-    for (const model of GEMINI_MODELS) {
-      for (let attempt = 0; attempt < 3; attempt++) {
+    for (const model of modelChain) {
+      const maxAttempts = 2;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
-          response = await ai.models.generateContent({
-            model,
-            contents,
-            config: {
-              systemInstruction: SYSTEM_INSTRUCTION,
-              responseMimeType: "application/json",
-              responseSchema: RESPONSE_SCHEMA,
-              temperature: 0.1,
-            },
-          });
+          response = await withTimeout(
+            ai.models.generateContent({
+              model,
+              contents,
+              config: {
+                systemInstruction: SYSTEM_INSTRUCTION,
+                responseMimeType: "application/json",
+                responseSchema: RESPONSE_SCHEMA,
+                temperature: 0.1,
+              },
+            }),
+            PER_ATTEMPT_TIMEOUT_MS,
+            model
+          );
+          modelUsed = model;
           break;
         } catch (err) {
           lastError = err;
-          if (!isTransientError(err)) {
+          const reason = sanitizeErrorMessage(err);
+
+          // 404 or 429 fail over immediately to the next model in the chain
+          if (isModelNotFoundError(err) || isRateLimitError(err)) {
+            failedModels.push({ model, reason });
+            break;
+          }
+
+          if (!isFailoverEligibleError(err)) {
             throw err;
           }
-          if (attempt < 2) {
-            const backoffMs = 600 * Math.pow(2, attempt);
-            await new Promise((resolve) => setTimeout(resolve, backoffMs));
+
+          if (attempt < maxAttempts - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 450));
+          } else {
+            failedModels.push({ model, reason });
           }
         }
       }
       if (response) break;
     }
 
-    if (!response) {
+    if (!response || !modelUsed) {
+      console.warn(
+        "[BriefReady /api/analyze] All Gemini fallback models failed:",
+        failedModels
+      );
       if (isRateLimitError(lastError)) {
         return res.status(429).json({
           error:
-            "Gemini API rate limit reached (429). Please wait a few seconds and retry, or try a built-in sample brief.",
+            "Gemini API rate limit reached across all fallback models (429). Please wait a few seconds or use Offline Demo Fallback.",
+          attemptedModels: modelChain,
         });
       }
-      throw (
-        lastError ??
-        new Error("All Gemini fallback models are temporarily busy.")
-      );
+      return res.status(503).json({
+        error: `All Gemini fallback models failed (${sanitizeErrorMessage(lastError)}).`,
+        attemptedModels: modelChain,
+      });
     }
 
     const responseText = response.text;
     if (!responseText) {
       return res.status(502).json({
         error: "Extraction failed: empty response received from Gemini.",
+        modelUsed,
       });
     }
 
     const validated = parseAndValidateExtraction(responseText);
-    return res.status(200).json(validated);
+    console.info(`[BriefReady /api/analyze] Succeeded with model=${modelUsed}`);
+    return res.status(200).json({
+      ...validated,
+      modelUsed,
+    });
   } catch (error) {
     if (isRateLimitError(error)) {
       return res.status(429).json({

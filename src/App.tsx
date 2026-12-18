@@ -657,48 +657,14 @@ export default function App() {
     setFocusedCardId(null);
     setShowAllRisks(false);
 
+    const controller = new AbortController();
+    const abortTimer = window.setTimeout(() => controller.abort(), 35_000);
+
     try {
-      // Use client-side sample cache when analyzing a built-in preset
-      const cachedMulti = isMultiSourceMode
-        ? getCachedMultiSourceExtraction(sources)
-        : null;
-      if (cachedMulti) {
-        const verified = verifyBrief(effectiveRawText, cachedMulti, {
-          sources,
-        });
-        setV1Brief(verified);
-        setV2Brief(null);
-        setBriefDelta(null);
-        setActiveBriefView("v1");
-        setActiveSourceOrigin("initial");
-        setActiveSourceId(verified.sources?.[0]?.sourceId ?? sources[0]?.sourceId ?? null);
-        setActiveFilter("all");
-        setViewMode("grounding");
-        setMobilePane("brief");
-        addToast("Multi-source brief extracted & reconciled (cached sample)");
-        return;
-      }
-
-      const cachedSample = !isMultiSourceMode
-        ? getCachedSampleExtraction(rawText)
-        : null;
-      if (cachedSample) {
-        const verified = verifyBrief(rawText, cachedSample);
-        setV1Brief(verified);
-        setV2Brief(null);
-        setBriefDelta(null);
-        setActiveBriefView("v1");
-        setActiveSourceOrigin("initial");
-        setActiveFilter("all");
-        setViewMode("grounding");
-        setMobilePane("brief");
-        addToast("Brief extracted & verified (cached sample)");
-        return;
-      }
-
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify(
           isMultiSourceMode
             ? { rawText: effectiveRawText, sources }
@@ -748,16 +714,64 @@ export default function App() {
       setMobilePane("brief");
       addToast(
         isMultiSourceMode
-          ? `Extracted & verified across ${sources.length} sources`
-          : "Brief extracted & verified"
+          ? `Extracted & verified across ${sources.length} sources${
+              verified.modelUsed ? ` (${verified.modelUsed})` : ""
+            }`
+          : `Brief extracted & verified${
+              verified.modelUsed ? ` (${verified.modelUsed})` : ""
+            }`
       );
     } catch (err) {
+      // Demo Sample Fallback Safety Net if live Gemini attempts fail or offline
+      const cachedMulti = isMultiSourceMode
+        ? getCachedMultiSourceExtraction(sources)
+        : null;
+      if (cachedMulti) {
+        const verified = verifyBrief(effectiveRawText, cachedMulti, {
+          sources,
+          isOfflineDemoFallback: true,
+        });
+        setV1Brief(verified);
+        setV2Brief(null);
+        setBriefDelta(null);
+        setActiveBriefView("v1");
+        setActiveSourceOrigin("initial");
+        setActiveSourceId(
+          verified.sources?.[0]?.sourceId ?? sources[0]?.sourceId ?? null
+        );
+        setActiveFilter("all");
+        setViewMode("grounding");
+        setMobilePane("brief");
+        addToast("Loaded Offline Demo Fallback (live AI unavailable)", "info");
+        return;
+      }
+
+      const cachedSample = !isMultiSourceMode
+        ? getCachedSampleExtraction(rawText)
+        : null;
+      if (cachedSample) {
+        const verified = verifyBrief(rawText, cachedSample, {
+          isOfflineDemoFallback: true,
+        });
+        setV1Brief(verified);
+        setV2Brief(null);
+        setBriefDelta(null);
+        setActiveBriefView("v1");
+        setActiveSourceOrigin("initial");
+        setActiveFilter("all");
+        setViewMode("grounding");
+        setMobilePane("brief");
+        addToast("Loaded Offline Demo Fallback (live AI unavailable)", "info");
+        return;
+      }
+
       const message =
         err instanceof Error
           ? err.message
           : "Unable to analyze brief. Please try again.";
       setError(message);
     } finally {
+      window.clearTimeout(abortTimer);
       isAnalyzingLockRef.current = false;
       setIsAnalyzing(false);
     }
@@ -766,23 +780,10 @@ export default function App() {
   const handleSubmitClientReply = async (replyText: string) => {
     if (!v1Brief) return;
     setReplyError(null);
-
-    const cachedReply = getCachedSampleReplyExtraction(replyText);
-    if (cachedReply) {
-      const synced = syncClientReply(v1Brief, replyText, cachedReply);
-      setV2Brief(synced.v2Brief);
-      setBriefDelta(synced.delta);
-      setActiveBriefView("diff");
-      setActiveSourceOrigin("reply");
-      setActiveSpan(null);
-      setViewMode("grounding");
-      setMobilePane("brief");
-      setIsReplyModalOpen(false);
-      addToast("Client reply verified & v2 brief synced (sample reply)");
-      return;
-    }
-
     setIsSyncingReply(true);
+
+    const controller = new AbortController();
+    const abortTimer = window.setTimeout(() => controller.abort(), 35_000);
 
     try {
       const openQuestions = buildQuestionsList(v1Brief)
@@ -799,6 +800,7 @@ export default function App() {
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           rawText: replyText,
           replyContext: {
@@ -829,12 +831,13 @@ export default function App() {
         throw new Error(errMessage);
       }
 
-      const synced = syncClientReply(
-        v1Brief,
-        replyText,
-        payload as RawExtractionResponse
-      );
-      setV2Brief(synced.v2Brief);
+      const rawReply = payload as RawExtractionResponse;
+      const synced = syncClientReply(v1Brief, replyText, rawReply);
+      setV2Brief({
+        ...synced.v2Brief,
+        modelUsed: rawReply.modelUsed,
+        isOfflineDemoFallback: false,
+      });
       setBriefDelta(synced.delta);
       setActiveBriefView("diff");
       setActiveSourceOrigin("reply");
@@ -842,12 +845,38 @@ export default function App() {
       setViewMode("grounding");
       setMobilePane("brief");
       setIsReplyModalOpen(false);
-      addToast("Client reply verified & v2 brief synced");
+      addToast(
+        `Client reply verified & v2 brief synced${
+          rawReply.modelUsed ? ` (${rawReply.modelUsed})` : ""
+        }`
+      );
     } catch (err) {
+      const cachedReply = getCachedSampleReplyExtraction(replyText);
+      if (cachedReply) {
+        const synced = syncClientReply(v1Brief, replyText, cachedReply);
+        setV2Brief({
+          ...synced.v2Brief,
+          isOfflineDemoFallback: true,
+        });
+        setBriefDelta(synced.delta);
+        setActiveBriefView("diff");
+        setActiveSourceOrigin("reply");
+        setActiveSpan(null);
+        setViewMode("grounding");
+        setMobilePane("brief");
+        setIsReplyModalOpen(false);
+        addToast(
+          "Client reply synced via Offline Demo Fallback (live AI unavailable)",
+          "info"
+        );
+        return;
+      }
+
       setReplyError(
         err instanceof Error ? err.message : "Failed to verify client reply."
       );
     } finally {
+      window.clearTimeout(abortTimer);
       setIsSyncingReply(false);
     }
   };
@@ -1681,17 +1710,37 @@ export default function App() {
                           )}
                         </p>
 
-                        <div
-                          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
-                            isBriefReady
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-[#DCE1E7] bg-[#F4F6F9] text-[#0F172A]"
-                          }`}
-                        >
-                          <span>
-                            {verifiedPillarsCount} of {CORE_SLOTS.length} Key Details
-                            Confirmed
-                          </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {activeBrief.isOfflineDemoFallback ? (
+                            <span
+                              title="Live Gemini API was unavailable or rate-limited; showing pre-verified deterministic demo brief."
+                              className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800"
+                            >
+                              Offline Demo Fallback
+                            </span>
+                          ) : (
+                            activeBrief.modelUsed && (
+                              <span
+                                title={`Extracted via ${activeBrief.modelUsed} and verified deterministically`}
+                                className="inline-flex items-center rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 font-mono text-[10px] font-medium text-[#334155]"
+                              >
+                                {activeBrief.modelUsed}
+                              </span>
+                            )
+                          )}
+
+                          <div
+                            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
+                              isBriefReady
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-[#DCE1E7] bg-[#F4F6F9] text-[#0F172A]"
+                            }`}
+                          >
+                            <span>
+                              {verifiedPillarsCount} of {CORE_SLOTS.length} Key
+                              Details Confirmed
+                            </span>
+                          </div>
                         </div>
                       </div>
 

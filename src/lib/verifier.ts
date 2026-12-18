@@ -1560,7 +1560,11 @@ function markConflictingRequirements(
 export function verifyBrief(
   rawText: string,
   rawResponse: RawExtractionResponse,
-  options?: { sourceOrigin?: SourceOrigin; sources?: DiscoverySource[] }
+  options?: {
+    sourceOrigin?: SourceOrigin;
+    sources?: DiscoverySource[];
+    isOfflineDemoFallback?: boolean;
+  }
 ): VerifiedBrief {
   const sourceOrigin: SourceOrigin = options?.sourceOrigin ?? "initial";
   const { effectiveSources, isMultiSource, defaultSource } =
@@ -1663,6 +1667,8 @@ export function verifyBrief(
     missingSlots,
     detectedSlots: verifiedDetectedSlots,
     domainChecks,
+    modelUsed: rawResponse.modelUsed,
+    isOfflineDemoFallback: options?.isOfflineDemoFallback,
     analyzedAt: new Date().toISOString(),
   };
 }

@@ -56,10 +56,13 @@ export function ScopeCreepShieldPanel({
     }
 
     setIsChecking(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 30_000);
     try {
       const resp = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           rawText: trimmed,
           replyContext: {
@@ -74,7 +77,8 @@ export function ScopeCreepShieldPanel({
         }),
       });
 
-      if (resp.ok) {
+      const contentType = resp.headers.get("content-type") ?? "";
+      if (resp.ok && contentType.includes("application/json")) {
         const raw = (await resp.json()) as RawExtractionResponse;
         const aiItems = [
           ...raw.deliverablesChecklist.map((d) => ({
@@ -93,22 +97,25 @@ export function ScopeCreepShieldPanel({
             aiExtractedItems: aiItems,
             signOffState,
             analyzedVia: "hybrid-ai",
+            modelUsed: raw.modelUsed,
           })
         );
         return;
       }
     } catch {
-      // Fall back gracefully to instant deterministic comparison
+      // Fall back gracefully to deterministic baseline comparison
     } finally {
+      window.clearTimeout(timer);
       setIsChecking(false);
     }
 
     setAnalysis(
       evaluateScopeCreep(baselineBrief, trimmed, {
         signOffState,
-        analyzedVia: "deterministic",
+        analyzedVia: "offline-fallback",
       })
     );
+    onNotify?.("Live AI unavailable — used Offline Demo Fallback", "info");
   };
 
   const handleCopyChangeRequest = async () => {
@@ -227,10 +234,18 @@ export function ScopeCreepShieldPanel({
                 )}
               </div>
 
-              <span className="rounded-full border border-current/20 bg-white px-2 py-0.5 font-mono text-[10px] font-medium">
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${
+                  analysis.analyzedVia === "offline-fallback"
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-current/20 bg-white"
+                }`}
+              >
                 {analysis.analyzedVia === "hybrid-ai"
-                  ? "AI + Baseline Diff"
-                  : "Instant Baseline Diff"}
+                  ? `AI${analysis.modelUsed ? ` (${analysis.modelUsed})` : ""} + Baseline Diff`
+                  : analysis.analyzedVia === "offline-fallback"
+                    ? "Offline Demo Fallback"
+                    : "Instant Baseline Diff"}
               </span>
             </div>
 

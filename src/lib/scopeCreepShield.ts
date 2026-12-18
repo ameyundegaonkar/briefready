@@ -38,7 +38,8 @@ export interface ScopeCreepAnalysis {
   totalExtraMaxDays: number;
   totalExtraLikelyDays: number;
   changeRequestReply: string;
-  analyzedVia: "deterministic" | "hybrid-ai";
+  analyzedVia: "deterministic" | "hybrid-ai" | "offline-fallback";
+  modelUsed?: string;
 }
 
 const STOPWORDS = new Set([
@@ -254,7 +255,8 @@ export function evaluateScopeCreep(
   options?: {
     aiExtractedItems?: Array<{ title: string; exactQuote: string }>;
     signOffState?: SignOffSyncState | null;
-    analyzedVia?: "deterministic" | "hybrid-ai";
+    analyzedVia?: "deterministic" | "hybrid-ai" | "offline-fallback";
+    modelUsed?: string;
   }
 ): ScopeCreepAnalysis {
   const projectType = baselineBrief.projectType ?? "General Software";
@@ -378,5 +380,6 @@ export function evaluateScopeCreep(
     totalExtraLikelyDays,
     changeRequestReply,
     analyzedVia: options?.analyzedVia ?? "deterministic",
+    modelUsed: options?.modelUsed,
   };
 }
