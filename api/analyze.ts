@@ -94,10 +94,13 @@ interface ReplyContextInput {
   existingConfirmed?: Array<{ slot?: string; statement?: string }>;
 }
 
-const MAX_RAW_TEXT_LENGTH = 15000;
-const MAX_MULTI_SOURCE_TOTAL_LENGTH = 30000;
+const MAX_TOTAL_CHARS = 100_000;
+const MAX_RAW_TEXT_LENGTH = MAX_TOTAL_CHARS;
+const MAX_MULTI_SOURCE_TOTAL_LENGTH = MAX_TOTAL_CHARS;
 const MAX_MULTI_SOURCE_COUNT = 12;
 const PER_ATTEMPT_TIMEOUT_MS = 6_000;
+const LARGE_INPUT_PER_ATTEMPT_TIMEOUT_MS = 12_000;
+const LARGE_INPUT_THRESHOLD_CHARS = 40_000;
 const SERVER_CACHE_MAX_ENTRIES = 64;
 
 interface ModelErrorEntry {
@@ -1007,6 +1010,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let modelUsed: string | null = null;
     let lastError: unknown = null;
     const modelErrors: ModelErrorEntry[] = [];
+    const attemptTimeoutMs =
+      contents.length > LARGE_INPUT_THRESHOLD_CHARS
+        ? LARGE_INPUT_PER_ATTEMPT_TIMEOUT_MS
+        : PER_ATTEMPT_TIMEOUT_MS;
 
     for (const model of modelChain) {
       const maxAttempts = 2;
@@ -1040,7 +1047,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               contents,
               config: generateConfig,
             }),
-            PER_ATTEMPT_TIMEOUT_MS,
+            attemptTimeoutMs,
             model
           );
           modelUsed = model;

@@ -1,4 +1,4 @@
-export const MAX_BRIEF_CHARS = 15_000;
+export const MAX_BRIEF_CHARS = 100_000;
 
 export const LOW_SIGNAL_WARNING =
   "Not enough project context detected to extract a brief. Paste a client message, email, or call note (at least a few sentences), or try one of the sample briefs.";

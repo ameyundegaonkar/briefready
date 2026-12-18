@@ -39,7 +39,7 @@ import {
 import { getSourceBadgeStyle, SourceBadge } from "./SourceBadge";
 
 export const MAX_INPUT_CHARS = MAX_BRIEF_CHARS;
-export const MAX_MULTI_SOURCE_CHARS = 30000;
+export const MAX_MULTI_SOURCE_CHARS = 100_000;
 
 export type HighlightTone = "confirmed" | "unclear";
 
@@ -330,7 +330,7 @@ export function InputPane({
       ) {
         const parsed = await parseBriefFile(files[0]);
         const safeText =
-          parsed.text.length > MAX_BRIEF_CHARS * 4
+          parsed.text.length > MAX_BRIEF_CHARS
             ? parsed.text.slice(0, MAX_BRIEF_CHARS)
             : parsed.text;
         onChangeRawText(safeText);

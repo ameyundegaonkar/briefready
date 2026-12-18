@@ -329,7 +329,26 @@ export default function App() {
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
-      // Ignore storage quota errors cleanly.
+      try {
+        // Quota fallback: keep active briefId/metadata and omit redundant rawText copies
+        const compactV1 = v1Brief
+          ? { ...v1Brief, rawText: v1Brief.rawText.slice(0, 4000), sources: undefined }
+          : null;
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            rawText: rawText.slice(0, 40_000),
+            sources: sources.map((s) => ({ ...s, text: s.text.slice(0, 10_000) })),
+            v1Brief: compactV1,
+            v2Brief: null,
+            briefDelta: null,
+            activeBriefView: "v1",
+            userCleared,
+          })
+        );
+      } catch {
+        // Ignore storage quota errors cleanly.
+      }
     }
   }, [rawText, sources, v1Brief, v2Brief, briefDelta, activeBriefView, userCleared]);
 
@@ -505,12 +524,12 @@ export default function App() {
   };
 
   const handleChangeRawText = (value: string) => {
-    const MAX_SAFE_TEXTAREA_CHARS = 30_000;
+    const MAX_SAFE_TEXTAREA_CHARS = 100_000;
     if (value.length > MAX_SAFE_TEXTAREA_CHARS) {
       setRawText(value.slice(0, MAX_SAFE_TEXTAREA_CHARS));
       setUserCleared(false);
       setPreflightNotice(
-        `Very large input truncated cleanly to ${MAX_SAFE_TEXTAREA_CHARS.toLocaleString()} characters. Click "Trim to limit" to narrow to ${MAX_BRIEF_CHARS.toLocaleString()} characters before analyzing.`
+        `Large input truncated cleanly to ${MAX_SAFE_TEXTAREA_CHARS.toLocaleString()} characters (maximum supported per analysis).`
       );
       if (error) setError(null);
       return;
@@ -531,12 +550,12 @@ export default function App() {
         return;
       }
       const normalized = text.replace(/\r\n?/g, "\n");
-      const MAX_SAFE_TEXTAREA_CHARS = 30_000;
+      const MAX_SAFE_TEXTAREA_CHARS = 100_000;
       setUserCleared(false);
       if (normalized.length > MAX_SAFE_TEXTAREA_CHARS) {
         setRawText(normalized.slice(0, MAX_SAFE_TEXTAREA_CHARS));
         setPreflightNotice(
-          `Very large clipboard paste truncated cleanly to ${MAX_SAFE_TEXTAREA_CHARS.toLocaleString()} characters. Click "Trim to limit" to narrow to ${MAX_BRIEF_CHARS.toLocaleString()} characters.`
+          `Large clipboard paste truncated cleanly to ${MAX_SAFE_TEXTAREA_CHARS.toLocaleString()} characters (maximum supported per analysis).`
         );
       } else {
         setRawText(normalized);
@@ -571,7 +590,7 @@ export default function App() {
 
   const handleTrimToLimit = () => {
     if (sources.length > 0) {
-      let remaining = 30_000;
+      let remaining = 100_000;
       const trimmedSources = sources
         .map((src) => {
           if (remaining <= 0) return { ...src, text: "" };
@@ -588,7 +607,7 @@ export default function App() {
       setRawText(trimmedSources.map((s) => s.text).join("\n\n"));
       setError(null);
       setPreflightNotice(null);
-      addToast("Trimmed multi-source queue to 30,000 characters", "info");
+      addToast("Trimmed multi-source queue to 100,000 characters", "info");
       return;
     }
 
@@ -691,7 +710,8 @@ export default function App() {
     }
 
     const controller = new AbortController();
-    const abortTimer = window.setTimeout(() => controller.abort(), 28_000);
+    const clientAbortMs = effectiveRawText.length > 40_000 ? 45_000 : 28_000;
+    const abortTimer = window.setTimeout(() => controller.abort(), clientAbortMs);
     let capturedModelErrors: ModelAttemptError[] = [];
 
     try {
@@ -877,7 +897,8 @@ export default function App() {
     setIsSyncingReply(true);
 
     const controller = new AbortController();
-    const abortTimer = window.setTimeout(() => controller.abort(), 28_000);
+    const clientAbortMs = replyText.length > 40_000 ? 45_000 : 28_000;
+    const abortTimer = window.setTimeout(() => controller.abort(), clientAbortMs);
 
     try {
       const openQuestions = buildQuestionsList(v1Brief)

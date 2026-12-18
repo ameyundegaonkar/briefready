@@ -265,7 +265,7 @@ export function ClientReplyModal({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E5E0] bg-[#FAF9F6] px-5 py-3">
           <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
-            {replyText.length.toLocaleString()} / 15,000 chars
+            {replyText.length.toLocaleString()} / 100,000 chars
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -281,7 +281,7 @@ export function ClientReplyModal({
               disabled={
                 isSyncing ||
                 replyText.trim().length < 5 ||
-                replyText.length > 15000
+                replyText.length > 100_000
               }
               onClick={() => onSubmitReply(replyText)}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
