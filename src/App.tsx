@@ -522,7 +522,10 @@ export default function App() {
     addToast(`Trimmed to ${MAX_BRIEF_CHARS.toLocaleString()} characters`, "info");
   };
 
-  const handleAnalyze = async () => {
+  const handleAnalyze = async (overrides?: {
+    rawText?: string;
+    sources?: DiscoverySource[];
+  }) => {
     const now = Date.now();
     if (
       isAnalyzingLockRef.current ||
@@ -534,13 +537,16 @@ export default function App() {
     setError(null);
     setPreflightNotice(null);
 
-    const isMultiSourceMode = sources.length > 0;
+    const activeSourcesList = overrides?.sources ?? sources;
+    const activeRawInput = overrides?.rawText ?? rawText;
+
+    const isMultiSourceMode = activeSourcesList.length > 0;
     const effectiveRawText = isMultiSourceMode
-      ? sources.map((s) => s.text).join("\n\n")
-      : rawText;
+      ? activeSourcesList.map((s) => s.text).join("\n\n")
+      : activeRawInput;
 
     if (!isMultiSourceMode) {
-      const preflight = checkInputPreflight(rawText);
+      const preflight = checkInputPreflight(activeRawInput);
       if (!preflight.ok) {
         if (preflight.reason !== "empty") {
           setPreflightNotice(preflight.message);
@@ -548,7 +554,9 @@ export default function App() {
         return;
       }
     } else {
-      const nonEmptySources = sources.filter((s) => s.text.trim().length > 0);
+      const nonEmptySources = activeSourcesList.filter(
+        (s) => s.text.trim().length > 0
+      );
       if (nonEmptySources.length === 0) {
         setPreflightNotice("Add text or upload a file to at least one source.");
         return;
@@ -571,7 +579,7 @@ export default function App() {
 
     const cacheKey = buildAnalysisCacheKey(
       effectiveRawText,
-      isMultiSourceMode ? sources : []
+      isMultiSourceMode ? activeSourcesList : []
     );
     const cachedClientHit = getCachedClientBrief(cacheKey);
     if (cachedClientHit) {
@@ -590,7 +598,7 @@ export default function App() {
       setIsAnalyzing(false);
       addToast(
         cachedClientHit.isOfflineDemoFallback
-          ? "Loaded cached Offline Demo Fallback (~0ms)"
+          ? "Loaded Cached Snapshot (Demo Mode · ~0ms)"
           : `Loaded cached brief (~0ms)${
               cachedClientHit.modelUsed ? ` · ${cachedClientHit.modelUsed}` : ""
             }`,
@@ -610,8 +618,8 @@ export default function App() {
         signal: controller.signal,
         body: JSON.stringify(
           isMultiSourceMode
-            ? { rawText: effectiveRawText, sources }
-            : { rawText }
+            ? { rawText: effectiveRawText, sources: activeSourcesList }
+            : { rawText: activeRawInput }
         ),
       });
 
@@ -654,7 +662,7 @@ export default function App() {
       const verified = verifyBrief(
         effectiveRawText,
         rawPayload,
-        isMultiSourceMode ? { sources } : undefined
+        isMultiSourceMode ? { sources: activeSourcesList } : undefined
       );
       if (capturedModelErrors.length > 0) {
         verified.modelErrors = capturedModelErrors;
@@ -673,7 +681,7 @@ export default function App() {
       setMobilePane("brief");
       addToast(
         isMultiSourceMode
-          ? `Extracted & verified across ${sources.length} sources${
+          ? `Extracted & verified across ${activeSourcesList.length} sources${
               verified.modelUsed ? ` (${verified.modelUsed})` : ""
             }`
           : `Brief extracted & verified${
@@ -683,11 +691,11 @@ export default function App() {
     } catch (err) {
       // Demo Sample Fallback Safety Net if live Gemini attempts fail or offline
       const cachedMulti = isMultiSourceMode
-        ? getCachedMultiSourceExtraction(sources)
+        ? getCachedMultiSourceExtraction(activeSourcesList)
         : null;
       if (cachedMulti) {
         const verified = verifyBrief(effectiveRawText, cachedMulti, {
-          sources,
+          sources: activeSourcesList,
           isOfflineDemoFallback: true,
         });
         if (capturedModelErrors.length > 0) {
@@ -700,20 +708,25 @@ export default function App() {
         setActiveBriefView("v1");
         setActiveSourceOrigin("initial");
         setActiveSourceId(
-          verified.sources?.[0]?.sourceId ?? sources[0]?.sourceId ?? null
+          verified.sources?.[0]?.sourceId ??
+            activeSourcesList[0]?.sourceId ??
+            null
         );
         setActiveFilter("all");
         setViewMode("grounding");
         setMobilePane("brief");
-        addToast("Loaded Offline Demo Fallback (live AI unavailable)", "info");
+        addToast(
+          "Loaded Cached Snapshot (Demo Mode · live AI unavailable)",
+          "info"
+        );
         return;
       }
 
       const cachedSample = !isMultiSourceMode
-        ? getCachedSampleExtraction(rawText)
+        ? getCachedSampleExtraction(activeRawInput)
         : null;
       if (cachedSample) {
-        const verified = verifyBrief(rawText, cachedSample, {
+        const verified = verifyBrief(activeRawInput, cachedSample, {
           isOfflineDemoFallback: true,
         });
         if (capturedModelErrors.length > 0) {
@@ -728,7 +741,10 @@ export default function App() {
         setActiveFilter("all");
         setViewMode("grounding");
         setMobilePane("brief");
-        addToast("Loaded Offline Demo Fallback (live AI unavailable)", "info");
+        addToast(
+          "Loaded Cached Snapshot (Demo Mode · live AI unavailable)",
+          "info"
+        );
         return;
       }
 
@@ -862,7 +878,7 @@ export default function App() {
         setMobilePane("brief");
         setIsReplyModalOpen(false);
         addToast(
-          "Client reply synced via Offline Demo Fallback (live AI unavailable)",
+          "Client reply synced via Cached Snapshot (Demo Mode · live AI unavailable)",
           "info"
         );
         return;
@@ -1525,6 +1541,35 @@ export default function App() {
     }
   };
 
+  const handleTryFullRound3Demo = () => {
+    if (isAnalyzingLockRef.current || isAnalyzing) {
+      return;
+    }
+    const clonedSources: DiscoverySource[] =
+      MULTI_DOC_CONFLICT_PRESET.sources.map((src) => ({ ...src }));
+    const combinedText = clonedSources.map((s) => s.text).join("\n\n");
+
+    setUserCleared(false);
+    setSources(clonedSources);
+    setActiveSourceId(clonedSources[0]?.sourceId ?? null);
+    setRawText(combinedText);
+    setV1Brief(null);
+    setV2Brief(null);
+    setBriefDelta(null);
+    setActiveBriefView("v1");
+    setActiveSourceOrigin("initial");
+    setActiveSpan(null);
+    setFocusedCardId(null);
+    setActiveFilter("all");
+    setShowAllRisks(false);
+    setExpandedRiskId(null);
+    setError(null);
+    setReplyError(null);
+    setPreflightNotice(null);
+
+    void handleAnalyze({ rawText: combinedText, sources: clonedSources });
+  };
+
   const scopeRisks = activeBrief ? analyzeScopeRisks(activeBrief) : [];
   const visibleRisks = showAllRisks ? scopeRisks : scopeRisks.slice(0, 2);
   const hiddenRiskCount = Math.max(0, scopeRisks.length - 2);
@@ -1625,7 +1670,7 @@ export default function App() {
               onTrimToLimit={handleTrimToLimit}
               onDismissPreflightNotice={() => setPreflightNotice(null)}
               onNotify={addToast}
-              onAnalyze={handleAnalyze}
+              onAnalyze={() => void handleAnalyze()}
               samplePulseTick={samplePulseTick}
             />
           </div>
@@ -1643,6 +1688,7 @@ export default function App() {
                 hasInputText={rawText.trim().length > 0}
                 isAnalyzing={isAnalyzing}
                 onPrimaryAction={handleEmptyStatePrimaryAction}
+                onTryRound3Demo={handleTryFullRound3Demo}
                 onOpenTour={() => setIsTourOpen(true)}
               />
             ) : (
@@ -1714,10 +1760,10 @@ export default function App() {
                                 onClick={() =>
                                   setShowModelDiagnostics((prev) => !prev)
                                 }
-                                title="Click to inspect why live Gemini models fell back"
+                                title="Live AI was temporarily unavailable or rate-limited, so a pre-verified deterministic snapshot is shown. Click to view details."
                                 className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100/80"
                               >
-                                <span>Offline Demo Fallback</span>
+                                <span>Cached Snapshot (Demo Mode)</span>
                                 {showModelDiagnostics ? (
                                   <ChevronUp className="h-3 w-3" />
                                 ) : (
@@ -1726,10 +1772,10 @@ export default function App() {
                               </button>
                             ) : (
                               <span
-                                title="Live Gemini API was unavailable or rate-limited; showing pre-verified deterministic demo brief."
+                                title="Live AI was temporarily unavailable or rate-limited, so a pre-verified deterministic snapshot is shown."
                                 className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800"
                               >
-                                Offline Demo Fallback
+                                Cached Snapshot (Demo Mode)
                               </span>
                             )
                           ) : (

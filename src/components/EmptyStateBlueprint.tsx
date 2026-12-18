@@ -6,12 +6,14 @@ import {
   Layers,
   Link2,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 
 interface EmptyStateBlueprintProps {
   hasInputText: boolean;
   isAnalyzing: boolean;
   onPrimaryAction: () => void;
+  onTryRound3Demo: () => void;
   onOpenTour: () => void;
 }
 
@@ -61,6 +63,7 @@ export function EmptyStateBlueprint({
   hasInputText,
   isAnalyzing,
   onPrimaryAction,
+  onTryRound3Demo,
   onOpenTour,
 }: EmptyStateBlueprintProps) {
   return (
@@ -96,6 +99,17 @@ export function EmptyStateBlueprint({
                   : "Load Sample #1 (B2B SaaS MVP)"}
               </span>
               <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={onTryRound3Demo}
+              title="Loads 3 conflicting client sources, extracts scope, and shows the Cross-Document Conflict Resolver immediately"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(79,70,229,0.22)] transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Try Full Round 3 Demo →</span>
             </button>
 
             <button

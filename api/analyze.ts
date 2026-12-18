@@ -1027,7 +1027,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (isRateLimitError(lastError)) {
         return res.status(429).json({
           error:
-            "Gemini API rate limit reached across all fallback models (429). Please wait a few seconds or use Offline Demo Fallback.",
+            "Gemini API rate limit reached across all fallback models (429). Please wait a few seconds or use Cached Snapshot (Demo Mode).",
           attemptedModels: modelChain,
           modelErrors,
         });

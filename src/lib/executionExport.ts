@@ -3,7 +3,10 @@ import {
   type DeliverableItem,
   type VerifiedBrief,
 } from "../types/brief";
-import { simulateBriefFeasibility } from "./feasibilitySimulator";
+import {
+  formatWorkingWindowLabel,
+  simulateBriefFeasibility,
+} from "./feasibilitySimulator";
 
 export interface ExecutionWorkItem {
   id: string;
@@ -83,6 +86,7 @@ export function buildExecutionWorkItems(
 
     const descriptionParts = [
       `Project: ${brief.projectTitle} (${brief.projectType ?? "General Software"})`,
+      `Target Launch Window: ${formatWorkingWindowLabel(sim.timeline.grossWorkingDays)} (${sim.timeline.netBuildDays} net build + ${sim.timeline.bufferDays} QA buffer)`,
       item.exactQuote ? `Client Quote: "${item.exactQuote}"` : "",
       constraintSummary ? `Key Constraints: ${constraintSummary}` : "",
     ].filter(Boolean);
@@ -104,7 +108,7 @@ export function buildExecutionWorkItems(
       priority,
       phase: isPhase1 ? "Phase 1 (MVP)" : "Phase 2 (Defer)",
       estimateDays: item.likelyDays,
-      estimateRange: `${item.minDays}–${item.maxDays} days`,
+      estimateRange: `${item.minDays}–${item.maxDays} dev-days`,
       sourceProvenance: provenance,
       labels: [
         isPhase1 ? "phase-1-mvp" : "phase-2-backlog",

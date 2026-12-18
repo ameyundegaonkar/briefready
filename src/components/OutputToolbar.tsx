@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
   ExternalLink,
@@ -103,6 +104,30 @@ export function OutputToolbar({
       : simStatus === "Tight / At Risk"
         ? "bg-amber-500"
         : "bg-rose-500";
+
+  const unresolvedConflictsCount = (brief.conflicts ?? []).filter(
+    (c) => (c.resolutionStatus ?? "unresolved") === "unresolved"
+  ).length;
+  const nextStepStage:
+    | "resolve-conflicts"
+    | "approval-or-simulator"
+    | "export-execution" =
+    unresolvedConflictsCount > 0
+      ? "resolve-conflicts"
+      : signOffState?.approved
+        ? "export-execution"
+        : "approval-or-simulator";
+
+  const handleResolveConflictsJump = () => {
+    if (activeBriefView === "simulator" || activeBriefView === "diff") {
+      onChangeBriefView(hasV2 ? "v2" : "v1");
+    }
+    window.setTimeout(() => {
+      document
+        .querySelector('[data-tour="conflicts-panel"]')
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 60);
+  };
 
   return (
     <section
@@ -237,7 +262,9 @@ export function OutputToolbar({
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 ${
               activeBriefView === "simulator"
                 ? "bg-[#0F172A] text-white shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
-                : "text-[#334155] hover:text-[#0F172A]"
+                : nextStepStage === "approval-or-simulator"
+                  ? "bg-indigo-50/90 text-indigo-800 ring-1 ring-indigo-300/80 hover:bg-indigo-100/70"
+                  : "text-[#334155] hover:text-[#0F172A]"
             }`}
           >
             <Gauge className="h-3.5 w-3.5 shrink-0" />
@@ -279,7 +306,11 @@ export function OutputToolbar({
             disabled={isAnalyzing}
             onClick={() => void handleCopyLink()}
             title="Copy shareable client approval link"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-45 ${
+              nextStepStage === "approval-or-simulator"
+                ? "border-indigo-300 bg-indigo-50/75 text-indigo-900 ring-2 ring-indigo-500/15 hover:bg-indigo-100/70"
+                : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
+            }`}
           >
             {copiedLink ? (
               <>
@@ -350,7 +381,11 @@ export function OutputToolbar({
                     type="button"
                     onClick={onQuickDownloadCsv}
                     title="Download RFC-4180 CSV for Linear or Jira import"
-                    className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F4F6F9]"
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      nextStepStage === "export-execution"
+                        ? "border-emerald-300 bg-emerald-50/90 text-emerald-900 ring-2 ring-emerald-500/20 hover:bg-emerald-100/80"
+                        : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
+                    }`}
                   >
                     <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
                     <span>Linear / Jira CSV</span>
@@ -361,7 +396,11 @@ export function OutputToolbar({
                     type="button"
                     onClick={onOpenExecutionExport}
                     title="Export deliverables to GitHub Issues"
-                    className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F4F6F9]"
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      nextStepStage === "export-execution"
+                        ? "border-emerald-300 bg-emerald-50/90 text-emerald-900 ring-2 ring-emerald-500/20 hover:bg-emerald-100/80"
+                        : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
+                    }`}
                   >
                     <Github className="h-3.5 w-3.5 text-[#0F172A]" />
                     <span>GitHub Issues</span>
@@ -397,6 +436,81 @@ export function OutputToolbar({
             <span>Copy Questions / Export</span>
           </button>
         </div>
+      </div>
+
+      {/* Subtle Progressive Next-Step Guidance Strip */}
+      <div
+        className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-[11px] transition-colors duration-200 ${
+          nextStepStage === "resolve-conflicts"
+            ? "border-rose-200/80 bg-rose-50/50 text-rose-900"
+            : nextStepStage === "export-execution"
+              ? "border-emerald-200/80 bg-emerald-50/50 text-emerald-900"
+              : "border-[#ECEEF2] bg-[#F8FAFC] text-[#334155]"
+        }`}
+      >
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+              nextStepStage === "resolve-conflicts"
+                ? "bg-rose-100 text-rose-800"
+                : nextStepStage === "export-execution"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-indigo-100/80 text-indigo-800"
+            }`}
+          >
+            Next Step
+          </span>
+          <span>
+            {nextStepStage === "resolve-conflicts" ? (
+              <>
+                <strong className="font-semibold">Resolve Conflicts</strong> —{" "}
+                {unresolvedConflictsCount} cross-document{" "}
+                {unresolvedConflictsCount === 1
+                  ? "contradiction needs"
+                  : "contradictions need"}{" "}
+                a governing choice below.
+              </>
+            ) : nextStepStage === "export-execution" ? (
+              <>
+                <strong className="font-semibold">Export to Execution</strong> —
+                client approved scope! Export ready-to-run tickets to Linear/Jira
+                CSV or GitHub Issues.
+              </>
+            ) : (
+              <>
+                Check feasibility in{" "}
+                <strong className="font-semibold">
+                  Feasibility &amp; MVP Simulator
+                </strong>{" "}
+                or click{" "}
+                <strong className="font-semibold">Copy Approval Link</strong> for
+                client sign-off.
+              </>
+            )}
+          </span>
+        </div>
+
+        {nextStepStage === "resolve-conflicts" && (
+          <button
+            type="button"
+            onClick={handleResolveConflictsJump}
+            className="inline-flex items-center gap-1 font-semibold text-rose-800 hover:underline"
+          >
+            <span>Resolve Conflicts</span>
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        )}
+        {nextStepStage === "approval-or-simulator" &&
+          activeBriefView !== "simulator" && (
+            <button
+              type="button"
+              onClick={() => onChangeBriefView("simulator")}
+              className="inline-flex items-center gap-1 font-semibold text-indigo-700 hover:underline"
+            >
+              <span>Open Feasibility Simulator</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          )}
       </div>
     </section>
   );

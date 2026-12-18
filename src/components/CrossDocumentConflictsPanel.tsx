@@ -176,7 +176,7 @@ export function CrossDocumentConflictsPanel({
                               )
                             }
                             title={`Jump to ${claim.sourceName} chars ${claim.offsets.startChar}–${claim.offsets.endChar}`}
-                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-white px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[#334155] transition-colors hover:border-slate-400 hover:text-[#0F172A]"
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-white px-2 py-0.5 font-mono text-[10px] font-normal tabular-nums text-slate-400 transition-colors hover:border-slate-400 hover:text-[#0F172A]"
                           >
                             <Highlighter className="h-2.5 w-2.5 text-amber-600" />
                             chars {claim.offsets.startChar}–

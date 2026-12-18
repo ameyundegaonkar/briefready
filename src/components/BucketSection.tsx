@@ -230,27 +230,35 @@ export function BucketSection({
                       </span>
                     )}
                     {item.quoteSpan ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onHighlight(
-                            item.quoteSpan!,
-                            variant,
-                            itemOrigin,
-                            item.sourceId
-                          )
-                        }
-                        title="Show this quote in the client message"
-                        className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors ${
-                          isConfirmed
-                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                            : "bg-amber-50 text-amber-800 hover:bg-amber-100"
-                        }`}
-                      >
-                        {friendlyBadge.includes("chars ")
-                          ? friendlyBadge
-                          : `${friendlyBadge} · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`}
-                      </button>
+                      (() => {
+                        const baseLabel = friendlyBadge
+                          .replace(/\s*·\s*chars\s+\d+[–-]\d+/i, "")
+                          .trim();
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onHighlight(
+                                item.quoteSpan!,
+                                variant,
+                                itemOrigin,
+                                item.sourceId
+                              )
+                            }
+                            title="Show this quote in the client message"
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                              isConfirmed
+                                ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                : "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            }`}
+                          >
+                            <span>{baseLabel}</span>
+                            <span className="font-mono text-[10px] font-normal tabular-nums text-slate-400">
+                              chars {item.quoteSpan.start}–{item.quoteSpan.end}
+                            </span>
+                          </button>
+                        );
+                      })()
                     ) : (
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${

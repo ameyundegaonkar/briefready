@@ -103,7 +103,7 @@ const HEURISTIC_RULES: readonly HeuristicRule[] = [
   },
 ];
 
-const SIZE_BANDS: Record<
+export const SIZE_BANDS: Record<
   ComplexitySize,
   { min: number; max: number; points: number }
 > = {
@@ -112,13 +112,23 @@ const SIZE_BANDS: Record<
   L: { min: 6, max: 10, points: 8 },
 };
 
-const PROFILE_MULTIPLIER: Record<ProjectType, number> = {
+export const PROFILE_MULTIPLIER: Record<ProjectType, number> = {
   Website: 0.75,
   "Automation Tool": 0.85,
   "Web App": 1.0,
   "Mobile App": 1.2,
   "General Software": 1.0,
 };
+
+export function formatWorkingWindowLabel(grossWorkingDays: number): string {
+  const safeDays = Math.max(1, Math.round(grossWorkingDays));
+  const weeksRaw = safeDays / 5;
+  if (safeDays % 5 === 0) {
+    return `${weeksRaw} ${weeksRaw === 1 ? "week" : "weeks"} (${safeDays} working days)`;
+  }
+  const weeksRounded = Math.round(weeksRaw * 10) / 10;
+  return `${safeDays} working days (~${weeksRounded} ${weeksRounded === 1 ? "week" : "weeks"})`;
+}
 
 const MONTH_INDEX: Record<string, number> = {
   jan: 0,
@@ -570,7 +580,13 @@ export function formatTradeOffProposalEmail(
   lines.push(greeting);
   lines.push("");
   lines.push(
-    `To protect your target launch window (${simulation.timeline.grossWorkingDays} total working days: ${simulation.timeline.netBuildDays} net build days + ${simulation.timeline.bufferDays} days QA & deployment buffer), we ran an effort check across your ${simulation.projectType} deliverables.`
+    `To protect your target launch window (${formatWorkingWindowLabel(
+      simulation.timeline.grossWorkingDays
+    )}: ${simulation.timeline.netBuildDays} net build days + ${
+      simulation.timeline.bufferDays
+    } days QA & deployment buffer), we ran an effort check across your ${
+      simulation.projectType
+    } deliverables.`
   );
   lines.push("");
   lines.push(

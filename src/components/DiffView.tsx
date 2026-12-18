@@ -72,9 +72,12 @@ export function DiffView({ delta, onHighlightReply }: DiffViewProps) {
                         onHighlightReply(item.replySpan!, "confirmed")
                       }
                       title="Show this quote inside the client reply"
-                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-emerald-700 transition-colors hover:bg-emerald-100"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
                     >
-                      Reply · chars {item.replySpan.start}–{item.replySpan.end}
+                      <span>Reply</span>
+                      <span className="font-mono text-[10px] font-normal tabular-nums text-slate-400">
+                        chars {item.replySpan.start}–{item.replySpan.end}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -162,9 +165,12 @@ export function DiffView({ delta, onHighlightReply }: DiffViewProps) {
                         onHighlightReply(item.replySpan!, "confirmed")
                       }
                       title="Show this quote inside the client reply"
-                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-emerald-700 transition-colors hover:bg-emerald-100"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
                     >
-                      Reply · chars {item.replySpan.start}–{item.replySpan.end}
+                      <span>Reply</span>
+                      <span className="font-mono text-[10px] font-normal tabular-nums text-slate-400">
+                        chars {item.replySpan.start}–{item.replySpan.end}
+                      </span>
                     </button>
                   )}
                 </div>

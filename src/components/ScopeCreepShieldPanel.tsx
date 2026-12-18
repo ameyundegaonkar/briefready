@@ -115,7 +115,10 @@ export function ScopeCreepShieldPanel({
         analyzedVia: "offline-fallback",
       })
     );
-    onNotify?.("Live AI unavailable — used Offline Demo Fallback", "info");
+    onNotify?.(
+      "Live AI unavailable — used Cached Snapshot (Demo Mode)",
+      "info"
+    );
   };
 
   const handleCopyChangeRequest = async () => {
@@ -235,16 +238,21 @@ export function ScopeCreepShieldPanel({
               </div>
 
               <span
-                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${
+                title={
+                  analysis.analyzedVia === "offline-fallback"
+                    ? "Live AI was temporarily unavailable, so deterministic baseline rules ran in Demo Mode."
+                    : undefined
+                }
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
                   analysis.analyzedVia === "offline-fallback"
                     ? "border-amber-200 bg-amber-50 text-amber-800"
-                    : "border-current/20 bg-white"
+                    : "border-current/20 bg-white font-mono"
                 }`}
               >
                 {analysis.analyzedVia === "hybrid-ai"
                   ? `AI${analysis.modelUsed ? ` (${analysis.modelUsed})` : ""} + Baseline Diff`
                   : analysis.analyzedVia === "offline-fallback"
-                    ? "Offline Demo Fallback"
+                    ? "Cached Snapshot (Demo Mode)"
                     : "Instant Baseline Diff"}
               </span>
             </div>

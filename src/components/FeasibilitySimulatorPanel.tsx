@@ -1,19 +1,27 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertTriangle,
+  Calculator,
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   EyeOff,
   Gauge,
   RotateCcw,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react";
 import {
+  computeEffortBand,
   formatTradeOffProposalEmail,
+  formatWorkingWindowLabel,
+  PROFILE_MULTIPLIER,
   simulateBriefFeasibility,
+  SIZE_BANDS,
 } from "../lib/feasibilitySimulator";
 import type {
   ComplexitySize,
@@ -37,6 +45,10 @@ export function FeasibilitySimulatorPanel({
 }: FeasibilitySimulatorPanelProps) {
   const [copiedProposal, setCopiedProposal] = useState(false);
   const [showEmailPreview, setShowEmailPreview] = useState(false);
+  const [showFormulaBreakdown, setShowFormulaBreakdown] = useState(false);
+  const [flippedToOnTrackFromRisky, setFlippedToOnTrackFromRisky] =
+    useState(false);
+  const prevStatusRef = useRef<string | null>(null);
 
   const overrides: SimulatorOverrides = {
     phaseByItemId: brief.simulatorOverrides?.phaseByItemId ?? {},
@@ -45,6 +57,43 @@ export function FeasibilitySimulatorPanel({
   };
 
   const simulation = simulateBriefFeasibility(brief, overrides);
+  const baselineSimulation = simulateBriefFeasibility(brief, {
+    phaseByItemId: {},
+    sizeByItemId: {},
+    targetWorkingDays: overrides.targetWorkingDays ?? null,
+  });
+
+  if (prevStatusRef.current === null) {
+    prevStatusRef.current = simulation.status;
+  } else if (prevStatusRef.current !== simulation.status) {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = simulation.status;
+    if (
+      (prev === "Overcommitted" || prev === "Tight / At Risk") &&
+      simulation.status === "On Track" &&
+      simulation.phase2LikelyDays > 0 &&
+      !flippedToOnTrackFromRisky
+    ) {
+      setFlippedToOnTrackFromRisky(true);
+    } else if (simulation.status !== "On Track" && flippedToOnTrackFromRisky) {
+      setFlippedToOnTrackFromRisky(false);
+    }
+  }
+
+  const showPayoffCallout =
+    simulation.status === "On Track" &&
+    simulation.phase2LikelyDays > 0 &&
+    (baselineSimulation.status !== "On Track" || flippedToOnTrackFromRisky);
+
+  const profileMultiplier =
+    PROFILE_MULTIPLIER[simulation.projectType] ?? 1.0;
+  const bandS = computeEffortBand("S", simulation.projectType);
+  const bandM = computeEffortBand("M", simulation.projectType);
+  const bandL = computeEffortBand("L", simulation.projectType);
+  const windowLabel = formatWorkingWindowLabel(
+    simulation.timeline.grossWorkingDays
+  );
+
   const proposalEmail = formatTradeOffProposalEmail(brief, simulation);
 
   const handleTogglePhase = (itemId: string, nextPhase: DeliveryPhase) => {
@@ -147,7 +196,7 @@ export function FeasibilitySimulatorPanel({
                 Scope-to-Timeline Feasibility &amp; MVP Simulator
               </h2>
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusConfig.badge}`}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors duration-300 ${statusConfig.badge}`}
               >
                 <StatusIcon className={`h-3 w-3 ${statusConfig.iconColor}`} />
                 {simulation.status}
@@ -214,7 +263,9 @@ export function FeasibilitySimulatorPanel({
         </div>
 
         {/* Feasibility Meter Bar */}
-        <div className={`mt-4 rounded-xl border p-4 ${statusConfig.banner}`}>
+        <div
+          className={`mt-4 rounded-xl border p-4 transition-colors duration-300 ${statusConfig.banner}`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-[#0F172A]">
@@ -237,12 +288,88 @@ export function FeasibilitySimulatorPanel({
             </span>
           </div>
 
+          {/* Transparent Math Trigger & Breakdown */}
+          <div className="mt-1.5">
+            <button
+              type="button"
+              aria-expanded={showFormulaBreakdown}
+              onClick={() => setShowFormulaBreakdown((prev) => !prev)}
+              title={`Base ${simulation.projectType} profile (×${profileMultiplier}) + S/M/L deliverable bands vs. ${simulation.timeline.netBuildDays} net build days (${simulation.timeline.grossWorkingDays} gross − ${simulation.timeline.bufferDays} QA/release buffer)`}
+              className="group inline-flex items-center gap-1 text-[11px] font-medium text-[#475569] underline decoration-slate-300 underline-offset-2 transition-colors hover:text-[#0F172A]"
+            >
+              <Calculator className="h-3 w-3 text-[#64748B] group-hover:text-[#0F172A]" />
+              <span>How is this calculated?</span>
+              {showFormulaBreakdown ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+            </button>
+
+            {showFormulaBreakdown && (
+              <div className="mt-2 rounded-lg border border-[#DCE1E7] bg-white/95 p-3 text-[11px] leading-relaxed text-[#334155]">
+                <p className="font-semibold text-[#0F172A]">
+                  Deterministic Formula: Base Project Profile + Deliverable Sizing + 20% QA/Release Buffer
+                </p>
+                <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                  <div className="rounded border border-[#ECEEF2] bg-[#F8FAFC] px-2.5 py-1.5">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      1. Base Profile
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-[#0F172A]">
+                      {simulation.projectType} (×{profileMultiplier})
+                    </span>
+                  </div>
+                  <div className="rounded border border-[#ECEEF2] bg-[#F8FAFC] px-2.5 py-1.5">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      2. S / M / L Day Ranges
+                    </span>
+                    <span className="font-mono text-[10px] text-[#0F172A]">
+                      S:{bandS.minDays}–{bandS.maxDays}d · M:{bandM.minDays}–
+                      {bandM.maxDays}d · L:{bandL.minDays}–{bandL.maxDays}d
+                    </span>
+                    <span className="block font-mono text-[9.5px] text-[#64748B]">
+                      (base {SIZE_BANDS.S.min}–{SIZE_BANDS.S.max} /{" "}
+                      {SIZE_BANDS.M.min}–{SIZE_BANDS.M.max} /{" "}
+                      {SIZE_BANDS.L.min}–{SIZE_BANDS.L.max}d)
+                    </span>
+                  </div>
+                  <div className="rounded border border-[#ECEEF2] bg-[#F8FAFC] px-2.5 py-1.5">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      3. Net Capacity Budget
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-[#0F172A]">
+                      {simulation.timeline.grossWorkingDays}d −{" "}
+                      {simulation.timeline.bufferDays}d QA ={" "}
+                      {simulation.timeline.netBuildDays}d net
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-white/90 ring-1 ring-[#DCE1E7]">
             <div
               style={{ width: `${clampedBarPercent}%` }}
-              className={`h-full rounded-full transition-all duration-200 ${statusConfig.bar}`}
+              className={`h-full rounded-full transition-all duration-300 ${statusConfig.bar}`}
             />
           </div>
+
+          {showPayoffCallout && (
+            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-emerald-200 bg-white/95 px-3 py-2 text-xs font-medium text-emerald-800 shadow-[0_1px_2px_rgba(16,185,129,0.08)]">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <span>
+                Saved{" "}
+                <strong className="font-mono font-semibold tabular-nums text-emerald-900">
+                  {simulation.phase2LikelyDays} dev-days
+                </strong>{" "}
+                ({simulation.phase2Count} Phase 2{" "}
+                {simulation.phase2Count === 1 ? "deferral" : "deferrals"}) — target
+                launch date is now achievable.
+              </span>
+            </div>
+          )}
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#334155]">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -250,7 +377,7 @@ export function FeasibilitySimulatorPanel({
               <span>
                 Target window:{" "}
                 <strong className="font-mono font-semibold text-[#0F172A]">
-                  {simulation.timeline.grossWorkingDays} working days
+                  {windowLabel}
                 </strong>{" "}
                 ({simulation.timeline.netBuildDays} net build +{" "}
                 {simulation.timeline.bufferDays} QA/release buffer)

@@ -211,15 +211,20 @@ export function DeliverablesChecklist({
                                 )
                               }
                               title="Show this item in the client message"
-                              className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums transition-colors ${
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                                 item.isQuoteVerified
                                   ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                                   : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
                               }`}
                             >
-                              {item.isQuoteVerified
-                                ? `Confirmed from message · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`
-                                : `Needs clearer details · chars ${item.quoteSpan.start}–${item.quoteSpan.end}`}
+                              <span>
+                                {item.isQuoteVerified
+                                  ? "Confirmed from message"
+                                  : "Needs clearer details"}
+                              </span>
+                              <span className="font-mono text-[10px] font-normal tabular-nums text-slate-400">
+                                chars {item.quoteSpan.start}–{item.quoteSpan.end}
+                              </span>
                             </button>
                           ) : (
                             <span
