@@ -66,6 +66,14 @@ import {
   getBriefId,
   hasSignOffHash,
 } from "./lib/signoffCodec";
+import {
+  buildAnalysisCacheKey,
+  computeFastInputHash,
+  getCachedClientBrief,
+  getCachedRawReply,
+  setCachedClientBrief,
+  setCachedRawReply,
+} from "./lib/responseCache";
 import { fetchSignOffState } from "./lib/signoffSync";
 import { buildExecutionCsv } from "./lib/executionExport";
 import type { SamplePreset } from "./lib/presets";
@@ -657,8 +665,38 @@ export default function App() {
     setFocusedCardId(null);
     setShowAllRisks(false);
 
+    const cacheKey = buildAnalysisCacheKey(
+      effectiveRawText,
+      isMultiSourceMode ? sources : []
+    );
+    const cachedClientHit = getCachedClientBrief(cacheKey);
+    if (cachedClientHit) {
+      setV1Brief(cachedClientHit);
+      setV2Brief(null);
+      setBriefDelta(null);
+      setActiveBriefView("v1");
+      setActiveSourceOrigin("initial");
+      if (cachedClientHit.sources && cachedClientHit.sources.length > 0) {
+        setActiveSourceId(cachedClientHit.sources[0].sourceId);
+      }
+      setActiveFilter("all");
+      setViewMode("grounding");
+      setMobilePane("brief");
+      isAnalyzingLockRef.current = false;
+      setIsAnalyzing(false);
+      addToast(
+        cachedClientHit.isOfflineDemoFallback
+          ? "Loaded cached Offline Demo Fallback (~0ms)"
+          : `Loaded cached brief (~0ms)${
+              cachedClientHit.modelUsed ? ` · ${cachedClientHit.modelUsed}` : ""
+            }`,
+        "info"
+      );
+      return;
+    }
+
     const controller = new AbortController();
-    const abortTimer = window.setTimeout(() => controller.abort(), 35_000);
+    const abortTimer = window.setTimeout(() => controller.abort(), 28_000);
 
     try {
       const response = await fetch("/api/analyze", {
@@ -701,6 +739,7 @@ export default function App() {
         payload as RawExtractionResponse,
         isMultiSourceMode ? { sources } : undefined
       );
+      setCachedClientBrief(cacheKey, verified);
       setV1Brief(verified);
       setV2Brief(null);
       setBriefDelta(null);
@@ -731,6 +770,7 @@ export default function App() {
           sources,
           isOfflineDemoFallback: true,
         });
+        setCachedClientBrief(cacheKey, verified);
         setV1Brief(verified);
         setV2Brief(null);
         setBriefDelta(null);
@@ -753,6 +793,7 @@ export default function App() {
         const verified = verifyBrief(rawText, cachedSample, {
           isOfflineDemoFallback: true,
         });
+        setCachedClientBrief(cacheKey, verified);
         setV1Brief(verified);
         setV2Brief(null);
         setBriefDelta(null);
@@ -780,10 +821,32 @@ export default function App() {
   const handleSubmitClientReply = async (replyText: string) => {
     if (!v1Brief) return;
     setReplyError(null);
+
+    const replyCacheKey = `reply_${computeFastInputHash(
+      `${getBriefId(v1Brief)}::${replyText.trim()}`
+    )}`;
+    const cachedRawReplyHit = getCachedRawReply(replyCacheKey);
+    if (cachedRawReplyHit) {
+      const synced = syncClientReply(v1Brief, replyText, cachedRawReplyHit);
+      setV2Brief({
+        ...synced.v2Brief,
+        modelUsed: cachedRawReplyHit.modelUsed,
+      });
+      setBriefDelta(synced.delta);
+      setActiveBriefView("diff");
+      setActiveSourceOrigin("reply");
+      setActiveSpan(null);
+      setViewMode("grounding");
+      setMobilePane("brief");
+      setIsReplyModalOpen(false);
+      addToast("Client reply synced from session cache (~0ms)", "info");
+      return;
+    }
+
     setIsSyncingReply(true);
 
     const controller = new AbortController();
-    const abortTimer = window.setTimeout(() => controller.abort(), 35_000);
+    const abortTimer = window.setTimeout(() => controller.abort(), 28_000);
 
     try {
       const openQuestions = buildQuestionsList(v1Brief)
@@ -832,6 +895,7 @@ export default function App() {
       }
 
       const rawReply = payload as RawExtractionResponse;
+      setCachedRawReply(replyCacheKey, rawReply);
       const synced = syncClientReply(v1Brief, replyText, rawReply);
       setV2Brief({
         ...synced.v2Brief,
@@ -1442,6 +1506,82 @@ export default function App() {
     }
   }, []);
 
+  const handleLoadMultiDocDemoForTour = useCallback(() => {
+    const clonedSources: DiscoverySource[] = MULTI_DOC_CONFLICT_PRESET.sources.map(
+      (src) => ({ ...src })
+    );
+    const combinedText = clonedSources.map((s) => s.text).join("\n\n");
+    const cachedMulti = getCachedMultiSourceExtraction(clonedSources);
+    setUserCleared(false);
+    setSources(clonedSources);
+    setActiveSourceId(clonedSources[0]?.sourceId ?? null);
+    setRawText(combinedText);
+    setError(null);
+    setPreflightNotice(null);
+    if (cachedMulti) {
+      const verified = verifyBrief(combinedText, cachedMulti, {
+        sources: clonedSources,
+        isOfflineDemoFallback: true,
+      });
+      setCachedClientBrief(
+        buildAnalysisCacheKey(combinedText, clonedSources),
+        verified
+      );
+      setV1Brief(verified);
+      setV2Brief(null);
+      setBriefDelta(null);
+      setActiveBriefView("v1");
+      setActiveSourceOrigin("initial");
+      setActiveFilter("all");
+      setViewMode("grounding");
+      setMobilePane("brief");
+      addToast("Loaded 3-source conflict demo brief (~0ms)");
+    }
+  }, [addToast]);
+
+  const handlePrepareTourStep = useCallback(
+    (stepIdx: number) => {
+      if (!activeBrief) {
+        if (stepIdx === 0) {
+          setMobilePane("input");
+        }
+        return;
+      }
+
+      if (stepIdx === 0) {
+        setMobilePane("input");
+        return;
+      }
+      if (stepIdx === 1) {
+        setViewMode("grounding");
+        setActiveSourceOrigin("initial");
+        setMobilePane("input");
+        return;
+      }
+      if (stepIdx === 2) {
+        setActiveBriefView("v1");
+        setActiveFilter("all");
+        setMobilePane("brief");
+        return;
+      }
+      if (stepIdx === 3) {
+        setActiveBriefView("simulator");
+        setMobilePane("brief");
+        return;
+      }
+      if (stepIdx === 4 || stepIdx === 5) {
+        setMobilePane("brief");
+        return;
+      }
+      if (stepIdx === 6) {
+        setActiveBriefView("v1");
+        setActiveFilter("all");
+        setMobilePane("brief");
+      }
+    },
+    [activeBrief]
+  );
+
   const handleEmptyStatePrimaryAction = () => {
     if (rawText.trim().length > 0) {
       void handleAnalyze();
@@ -1591,8 +1731,9 @@ export default function App() {
 
                 {/* Stateful Client Sign-Off Sync & Execution Handoff Bar */}
                 <section
+                  data-tour="signoff-status"
                   aria-label="Client Sign-Off Status and Execution Handoff"
-                  className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-xs ${
+                  className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-xs transition-colors duration-200 ${
                     signOffState?.approved
                       ? "border-emerald-200 bg-emerald-50/80"
                       : "border-[#DCE1E7] bg-white"
@@ -1631,7 +1772,10 @@ export default function App() {
                   </div>
 
                   {/* Export to Execution Bar (unlocked when confirmed/approved) */}
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div
+                    data-tour="execution-export"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
                     {isExecutionReady ? (
                       <>
                         <button
@@ -2065,7 +2209,10 @@ export default function App() {
                     )}
 
                     {isExecutionReady && (
-                      <div id="scope-creep-shield">
+                      <div
+                        id="scope-creep-shield"
+                        data-tour="scope-shield"
+                      >
                         <ScopeCreepShieldPanel
                           baselineBrief={v1Brief ?? activeBrief}
                           signOffState={signOffState}
@@ -2114,13 +2261,10 @@ export default function App() {
         <SpotlightTour
           isOpen={isTourOpen}
           isAnalyzing={isAnalyzing}
+          hasActiveBrief={Boolean(activeBrief)}
           onClose={handleCloseTour}
-          onTrySample1={() => {
-            const first = SAMPLE_PRESETS[0];
-            if (first) {
-              handleSelectPreset(first);
-            }
-          }}
+          onPrepareStep={handlePrepareTourStep}
+          onLoadMultiDocDemo={handleLoadMultiDocDemoForTour}
         />
 
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />

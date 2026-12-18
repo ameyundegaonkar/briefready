@@ -37,8 +37,9 @@ export function CrossDocumentConflictsPanel({
 
   return (
     <section
+      data-tour="conflicts-panel"
       aria-label="Cross-Document Conflicts"
-      className={`overflow-hidden rounded-xl border bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] ${
+      className={`overflow-hidden rounded-xl border bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors duration-200 ${
         unresolvedCount > 0 ? "border-rose-200" : "border-emerald-200"
       }`}
     >
@@ -136,7 +137,7 @@ export function CrossDocumentConflictsPanel({
                 ).map(({ choice, claim, isAccepted, isSuperseded }) => (
                   <div
                     key={choice}
-                    className={`flex flex-col justify-between rounded-lg border p-3 transition-colors ${
+                    className={`flex min-w-0 flex-col justify-between rounded-lg border p-3.5 transition-all duration-200 ${
                       isAccepted
                         ? "border-emerald-300 bg-emerald-50/50 ring-1 ring-emerald-200"
                         : isSuperseded
@@ -144,10 +145,10 @@ export function CrossDocumentConflictsPanel({
                           : "border-[#DCE1E7] bg-[#F8FAFC]"
                     }`}
                   >
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[10px] font-semibold text-[#64748B]">
+                          <span className="shrink-0 font-mono text-[10px] font-semibold text-[#64748B]">
                             Source {choice}
                           </span>
                           <SourceBadge
@@ -173,7 +174,7 @@ export function CrossDocumentConflictsPanel({
                               )
                             }
                             title={`Jump to ${claim.sourceName} chars ${claim.offsets.startChar}–${claim.offsets.endChar}`}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[#334155] hover:border-slate-400 hover:text-[#0F172A]"
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-white px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[#334155] transition-colors hover:border-slate-400 hover:text-[#0F172A]"
                           >
                             <Highlighter className="h-2.5 w-2.5 text-amber-600" />
                             chars {claim.offsets.startChar}–
@@ -183,7 +184,7 @@ export function CrossDocumentConflictsPanel({
                       </div>
 
                       <blockquote
-                        className={`mt-2 border-l-2 pl-2.5 font-mono text-xs leading-relaxed text-[#0F172A] ${
+                        className={`mt-2.5 break-words border-l-2 pl-2.5 font-mono text-xs leading-relaxed text-[#0F172A] ${
                           isAccepted
                             ? "border-emerald-500"
                             : isSuperseded
@@ -195,7 +196,7 @@ export function CrossDocumentConflictsPanel({
                       </blockquote>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between gap-2">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       {isSuperseded && (
                         <span className="text-[10px] font-medium text-[#64748B]">
                           Superseded by Source {choice === "A" ? "B" : "A"}
@@ -204,7 +205,7 @@ export function CrossDocumentConflictsPanel({
                       <button
                         type="button"
                         onClick={() => onResolveConflict(conflict.id, choice)}
-                        className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                        className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-all duration-150 ${
                           isAccepted
                             ? "bg-emerald-600 text-white"
                             : "border border-[#DCE1E7] bg-white text-[#0F172A] hover:border-[#0F172A] hover:bg-[#0F172A] hover:text-white"

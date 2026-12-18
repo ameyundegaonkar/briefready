@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Compass, Sparkles, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Compass,
+  Sparkles,
+  X,
+} from "lucide-react";
 
 interface TourStep {
   target: string;
+  fallbackTarget?: string;
   title: string;
   description: string;
 }
@@ -10,33 +18,52 @@ interface TourStep {
 const TOUR_STEPS: readonly TourStep[] = [
   {
     target: "samples",
-    title: "Try a Sample Message",
+    fallbackTarget: "dropzone",
+    title: "Single or Multi-Source Discovery",
     description:
-      "Pick any of these 5 realistic client messages to load it into the text box—like startup call notes, a Hinglish WhatsApp chat, or an email thread. Nothing runs automatically until you click Extract Project Brief.",
+      "Pick any of the 5 single-document samples, upload multiple .txt, .eml, or .pdf files at once, or click Load Multi-Doc Conflict Sample to test email + transcript + PDF spec reconciliation.",
   },
   {
-    target: "dropzone",
-    title: "Upload Emails, Chats, or PDFs",
+    target: "source-grounding",
+    fallbackTarget: "dropzone",
+    title: "Exact Quote Provenance",
     description:
-      "Drop raw .txt, .eml, or .pdf files straight into this box instead of copying and pasting line by line. We clean up email headers and formatting for you.",
+      "Every confirmed requirement, deliverable, assumption, and open question links directly to exact character offsets (chars X–Y) inside its color-coded source document ([Email], [Transcript], or [PDF Spec]).",
   },
   {
-    target: "analyze-btn",
-    title: "Extract Project Brief",
+    target: "conflicts-panel",
+    fallbackTarget: "workspace",
+    title: "Cross-Document Conflict Resolver",
     description:
-      "Click here to organize the message into 7 key project details, back up every confirmed point with an exact quote, and flag vague wording like \"fast\" or \"responsive\".",
+      "When discovery sources contradict on deadlines, budgets, payment gateways, or onboarding scope, BriefReady surfaces them at the top so you can click Accept Source A or Accept Source B before kickoff.",
   },
   {
-    target: "workspace",
-    title: "Review Confirmed & Missing Details",
+    target: "simulator-panel",
+    fallbackTarget: "simulator-tab",
+    title: "Feasibility & MVP Simulator",
     description:
-      "Click any quote badge to jump to that exact spot in the client's message, check off deliverables, or add a client's reply to see what changed.",
+      "Toggle deliverables between Phase 1 (MVP) and Phase 2 (Defer), adjust S/M/L sizing with instant 0ms capacity math, and copy a data-backed Trade-Off Proposal email in one click.",
   },
   {
-    target: "header-actions",
-    title: "Send Questions & Share Approval Page",
+    target: "signoff-status",
+    fallbackTarget: "header-actions",
+    title: "Live Client Sign-Off Sync",
     description:
-      "Use the toolbar at the top of your project brief to rename it, add a client reply, copy ready-to-send WhatsApp or Email questions, or share a read-only client approval link.",
+      "Share a read-only #signoff= Approval Link, monitor real-time client approval status (persisted via Upstash Redis / KV) right on this live badge, or click Refresh Status anytime.",
+  },
+  {
+    target: "execution-export",
+    fallbackTarget: "header-actions",
+    title: "Execution Handoff Export",
+    description:
+      "Once scope is confirmed or client-approved, download an RFC-4180 Linear / Jira CSV or create real GitHub Issues (CLI script or REST API) complete with exact quote provenance.",
+  },
+  {
+    target: "scope-shield",
+    fallbackTarget: "workspace",
+    title: "Mid-Sprint Scope-Creep Shield",
+    description:
+      "Paste any mid-project client add-on request to compare it against your locked v1 baseline, estimate extra dev-days, and generate a polite Phase 2 Change Request reply.",
   },
 ] as const;
 
@@ -50,15 +77,19 @@ interface SpotlightRect {
 interface SpotlightTourProps {
   isOpen: boolean;
   isAnalyzing: boolean;
+  hasActiveBrief: boolean;
   onClose: () => void;
-  onTrySample1: () => void;
+  onPrepareStep: (stepIndex: number) => void;
+  onLoadMultiDocDemo: () => void;
 }
 
 export function SpotlightTour({
   isOpen,
   isAnalyzing,
+  hasActiveBrief,
   onClose,
-  onTrySample1,
+  onPrepareStep,
+  onLoadMultiDocDemo,
 }: SpotlightTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [spotlight, setSpotlight] = useState<SpotlightRect | null>(null);
@@ -67,14 +98,30 @@ export function SpotlightTour({
     left: number;
     width: number;
   } | null>(null);
+  const [usingFallbackTarget, setUsingFallbackTarget] = useState(false);
 
   const currentStep = TOUR_STEPS[stepIndex];
 
   const updateGeometry = useCallback(() => {
     if (!isOpen) return;
-    const el = document.querySelector<HTMLElement>(
+
+    const primaryEl = document.querySelector<HTMLElement>(
       `[data-tour="${currentStep.target}"]`
     );
+    const fallbackEl = currentStep.fallbackTarget
+      ? document.querySelector<HTMLElement>(
+          `[data-tour="${currentStep.fallbackTarget}"]`
+        )
+      : null;
+
+    const el =
+      primaryEl && primaryEl.getBoundingClientRect().width > 0
+        ? primaryEl
+        : fallbackEl && fallbackEl.getBoundingClientRect().width > 0
+          ? fallbackEl
+          : null;
+
+    setUsingFallbackTarget(el !== null && el !== primaryEl);
 
     if (!el) {
       setSpotlight(null);
@@ -105,8 +152,8 @@ export function SpotlightTour({
       height: heightSpot,
     });
 
-    const cardWidth = Math.min(390, window.innerWidth - 24);
-    const estimatedHeight = 250;
+    const cardWidth = Math.min(400, window.innerWidth - 24);
+    const estimatedHeight = 270;
     const gap = 14;
 
     const spaceBelow = window.innerHeight - (topSpot + heightSpot);
@@ -147,14 +194,17 @@ export function SpotlightTour({
       popLeft = leftSpot + widthSpot - cardWidth;
     }
 
-    popLeft = Math.max(12, Math.min(window.innerWidth - cardWidth - 12, popLeft));
+    popLeft = Math.max(
+      12,
+      Math.min(window.innerWidth - cardWidth - 12, popLeft)
+    );
     popTop = Math.max(
       12,
       Math.min(window.innerHeight - estimatedHeight - 12, popTop)
     );
 
     setPopoverPos({ top: popTop, left: popLeft, width: cardWidth });
-  }, [isOpen, currentStep.target]);
+  }, [isOpen, currentStep.target, currentStep.fallbackTarget]);
 
   useEffect(() => {
     if (isOpen) {
@@ -162,24 +212,52 @@ export function SpotlightTour({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    onPrepareStep(stepIndex);
+  }, [isOpen, stepIndex, hasActiveBrief, onPrepareStep]);
+
   useLayoutEffect(() => {
     if (!isOpen) return;
-    const el = document.querySelector<HTMLElement>(
-      `[data-tour="${currentStep.target}"]`
-    );
+
+    const findVisibleEl = () => {
+      const p = document.querySelector<HTMLElement>(
+        `[data-tour="${currentStep.target}"]`
+      );
+      if (p && p.getBoundingClientRect().width > 0) return p;
+      if (currentStep.fallbackTarget) {
+        const f = document.querySelector<HTMLElement>(
+          `[data-tour="${currentStep.fallbackTarget}"]`
+        );
+        if (f && f.getBoundingClientRect().width > 0) return f;
+      }
+      return null;
+    };
+
+    const el = findVisibleEl();
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
+
     updateGeometry();
     const raf = window.requestAnimationFrame(updateGeometry);
+    const delayTimer = window.setTimeout(() => {
+      const delayedEl = findVisibleEl();
+      if (delayedEl) {
+        delayedEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      updateGeometry();
+    }, 90);
+
     window.addEventListener("resize", updateGeometry);
     window.addEventListener("scroll", updateGeometry, true);
     return () => {
       window.cancelAnimationFrame(raf);
+      window.clearTimeout(delayTimer);
       window.removeEventListener("resize", updateGeometry);
       window.removeEventListener("scroll", updateGeometry, true);
     };
-  }, [isOpen, currentStep.target, updateGeometry]);
+  }, [isOpen, stepIndex, hasActiveBrief, currentStep, updateGeometry]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -206,13 +284,13 @@ export function SpotlightTour({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="BriefReady quick tour"
+      aria-label="BriefReady 7-step quick tour"
       className="fixed inset-0 z-50 print:hidden"
     >
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={`fixed inset-0 ${
+        className={`fixed inset-0 transition-opacity duration-200 ${
           spotlight ? "bg-transparent" : "bg-slate-900/55 backdrop-blur-[1px]"
         }`}
       />
@@ -244,7 +322,7 @@ export function SpotlightTour({
         className={`fixed z-10 rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_20px_48px_rgba(15,23,42,0.22)] transition-all duration-200 ${
           popoverPos
             ? ""
-            : "left-1/2 top-1/2 w-[min(390px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2"
+            : "left-1/2 top-1/2 w-[min(400px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -277,21 +355,33 @@ export function SpotlightTour({
           {currentStep.description}
         </p>
 
-        {isFirst && (
-          <div className="mt-3">
+        {!hasActiveBrief && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/75 p-2.5 text-[11px] text-amber-900">
+            <p>
+              {isFirst
+                ? "Want to see all 7 tour stops highlighted live?"
+                : "No brief extracted yet — load the 3-source conflict demo to spotlight this panel live."}
+            </p>
             <button
               type="button"
               disabled={isAnalyzing}
               onClick={() => {
-                onTrySample1();
-                setStepIndex(2);
+                onLoadMultiDocDemo();
+                if (isFirst) setStepIndex(1);
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 underline decoration-emerald-400 underline-offset-4 transition-colors hover:text-emerald-900 disabled:opacity-50"
+              className="mt-1.5 inline-flex items-center gap-1.5 font-semibold text-emerald-700 underline decoration-emerald-400 underline-offset-4 transition-colors hover:text-emerald-900 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Try Sample #1</span>
+              <span>Load &amp; Verify Multi-Doc Conflict Demo (~0ms)</span>
             </button>
           </div>
+        )}
+
+        {hasActiveBrief && usingFallbackTarget && stepIndex === 2 && (
+          <p className="mt-2 text-[11px] italic text-[#64748B]">
+            Tip: Load the Multi-Doc Conflict Sample in Step 1 to see live
+            cross-document conflict cards here.
+          </p>
         )}
 
         <div className="mt-4 flex items-center justify-between border-t border-[#DCE1E7] pt-3">
@@ -302,7 +392,7 @@ export function SpotlightTour({
                 type="button"
                 aria-label={`Go to step ${idx + 1}`}
                 onClick={() => setStepIndex(idx)}
-                className={`h-1.5 rounded-full transition-all ${
+                className={`h-1.5 rounded-full transition-all duration-150 ${
                   idx === stepIndex
                     ? "w-4 bg-[#0F172A]"
                     : idx < stepIndex
@@ -318,7 +408,7 @@ export function SpotlightTour({
               <button
                 type="button"
                 onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
-                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#F4F6F9] hover:text-[#0F172A]"
+                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] transition-colors hover:bg-[#F4F6F9] hover:text-[#0F172A]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Back</span>
@@ -334,7 +424,7 @@ export function SpotlightTour({
                   setStepIndex((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
             >
               {isLast ? (
                 <>

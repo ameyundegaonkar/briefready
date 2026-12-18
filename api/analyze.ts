@@ -97,7 +97,48 @@ interface ReplyContextInput {
 const MAX_RAW_TEXT_LENGTH = 15000;
 const MAX_MULTI_SOURCE_TOTAL_LENGTH = 30000;
 const MAX_MULTI_SOURCE_COUNT = 12;
-const PER_ATTEMPT_TIMEOUT_MS = 12_000;
+const PER_ATTEMPT_TIMEOUT_MS = 8_000;
+const SERVER_CACHE_MAX_ENTRIES = 64;
+
+const serverResponseCache = new Map<
+  string,
+  { payload: RawExtractionResponse & { modelUsed: string }; cachedAt: number }
+>();
+
+function hashCacheInput(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${input.length}:${(h >>> 0).toString(36)}`;
+}
+
+function getServerCachedResponse(
+  key: string
+): (RawExtractionResponse & { modelUsed: string }) | null {
+  const hit = serverResponseCache.get(key);
+  if (!hit) return null;
+  // Move to end for simple LRU refresh (1 hour TTL)
+  if (Date.now() - hit.cachedAt > 3_600_000) {
+    serverResponseCache.delete(key);
+    return null;
+  }
+  serverResponseCache.delete(key);
+  serverResponseCache.set(key, hit);
+  return hit.payload;
+}
+
+function setServerCachedResponse(
+  key: string,
+  payload: RawExtractionResponse & { modelUsed: string }
+): void {
+  if (serverResponseCache.size >= SERVER_CACHE_MAX_ENTRIES) {
+    const oldestKey = serverResponseCache.keys().next().value;
+    if (oldestKey) serverResponseCache.delete(oldestKey);
+  }
+  serverResponseCache.set(key, { payload, cachedAt: Date.now() });
+}
 
 export const DEFAULT_GEMINI_MODELS = [
   "gemini-3.8-flash",
@@ -418,6 +459,15 @@ function isTimeoutError(err: unknown): boolean {
     msg.includes("timed out") ||
     msg.includes("timeout") ||
     msg.includes("aborted")
+  );
+}
+
+function isThinkingUnsupportedError(err: unknown): boolean {
+  const status = extractErrorStatus(err);
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    (status === 400 || msg.includes("invalid_argument")) &&
+    (msg.includes("thinking") || msg.includes("thinking_budget"))
   );
 }
 
@@ -871,6 +921,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const ai = new GoogleGenAI({ apiKey });
     const contents = buildUserContents(rawText ?? "", sources, replyContext);
     const modelChain = buildModelFallbackChain(process.env.GEMINI_MODEL);
+    const cacheKey = hashCacheInput(`${modelChain[0]}::${contents}`);
+    const cachedHit = getServerCachedResponse(cacheKey);
+    if (cachedHit) {
+      console.info(
+        `[BriefReady /api/analyze] Cache hit (model=${cachedHit.modelUsed})`
+      );
+      return res.status(200).json({ ...cachedHit, cached: true });
+    }
+
     let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
       null;
     let modelUsed: string | null = null;
@@ -884,18 +943,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     for (const model of modelChain) {
       const maxAttempts = 2;
+      let disableThinkingConfig = false;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
+          const generateConfig: Record<string, unknown> = {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            responseMimeType: "application/json",
+            responseSchema: RESPONSE_SCHEMA,
+            temperature: 0.1,
+          };
+          if (!disableThinkingConfig) {
+            generateConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
+
           response = await withTimeout(
             ai.models.generateContent({
               model,
               contents,
-              config: {
-                systemInstruction: SYSTEM_INSTRUCTION,
-                responseMimeType: "application/json",
-                responseSchema: RESPONSE_SCHEMA,
-                temperature: 0.1,
-              },
+              config: generateConfig,
             }),
             PER_ATTEMPT_TIMEOUT_MS,
             model
@@ -904,6 +969,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           break;
         } catch (err) {
           lastError = err;
+          if (!disableThinkingConfig && isThinkingUnsupportedError(err)) {
+            disableThinkingConfig = true;
+            continue;
+          }
+
           const status = extractErrorStatus(err);
           const exactError =
             err instanceof Error ? err.message : String(err);
@@ -929,7 +999,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
 
           if (attempt < maxAttempts - 1) {
-            await new Promise((resolve) => setTimeout(resolve, 450));
+            await new Promise((resolve) => setTimeout(resolve, 350));
           }
         }
       }
@@ -966,6 +1036,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const validated = parseAndValidateExtraction(responseText);
+    const resultPayload = { ...validated, modelUsed };
+    setServerCachedResponse(cacheKey, resultPayload);
+
     if (failedModels.length > 0) {
       console.info(
         `[BriefReady /api/analyze] Succeeded with model=${modelUsed} after ${failedModels.length} prior failure(s)`
@@ -973,10 +1046,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } else {
       console.info(`[BriefReady /api/analyze] Succeeded with model=${modelUsed}`);
     }
-    return res.status(200).json({
-      ...validated,
-      modelUsed,
-    });
+    return res.status(200).json(resultPayload);
   } catch (error) {
     if (isRateLimitError(error)) {
       return res.status(429).json({

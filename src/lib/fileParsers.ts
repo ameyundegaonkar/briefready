@@ -338,19 +338,32 @@ export async function parseBriefFiles(files: File[]): Promise<{
   parsed: ParsedBriefFile[];
   errors: Array<{ fileName: string; message: string }>;
 }> {
+  const results = await Promise.all(
+    files.map(async (file) => {
+      try {
+        const result = await parseBriefFile(file);
+        return { ok: true as const, result };
+      } catch (err) {
+        return {
+          ok: false as const,
+          fileName: file.name,
+          message:
+            err instanceof Error
+              ? err.message
+              : `Unable to read "${file.name}".`,
+        };
+      }
+    })
+  );
+
   const parsed: ParsedBriefFile[] = [];
   const errors: Array<{ fileName: string; message: string }> = [];
 
-  for (const file of files) {
-    try {
-      const result = await parseBriefFile(file);
-      parsed.push(result);
-    } catch (err) {
-      errors.push({
-        fileName: file.name,
-        message:
-          err instanceof Error ? err.message : `Unable to read "${file.name}".`,
-      });
+  for (const entry of results) {
+    if (entry.ok) {
+      parsed.push(entry.result);
+    } else {
+      errors.push({ fileName: entry.fileName, message: entry.message });
     }
   }
 

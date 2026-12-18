@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
 const LOADING_STAGES = [
-  "Reading client message and key details...",
-  "Matching every detail to exact quotes...",
-  "Checking for unclear wording or missing info...",
+  "Parsing sources…",
+  "Extracting scope…",
+  "Checking cross-doc conflicts…",
+  "Verifying exact quotes…",
 ] as const;
 
 export function DashboardSkeleton() {
@@ -15,7 +16,7 @@ export function DashboardSkeleton() {
       setStageIndex((prev) =>
         prev < LOADING_STAGES.length - 1 ? prev + 1 : prev
       );
-    }, 900);
+    }, 650);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -27,7 +28,7 @@ export function DashboardSkeleton() {
             Organizing Your Project Brief
           </span>
           <span className="font-mono text-[11px] tabular-nums text-[#334155]">
-            {stageIndex + 1}/3
+            {stageIndex + 1}/{LOADING_STAGES.length}
           </span>
         </div>
 

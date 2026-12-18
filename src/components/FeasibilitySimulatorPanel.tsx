@@ -136,9 +136,9 @@ export function FeasibilitySimulatorPanel({
   const clampedBarPercent = Math.min(100, Math.max(0, simulation.utilizationPercent));
 
   return (
-    <div className="space-y-4">
+    <div data-tour="simulator-panel" className="space-y-4">
       {/* Feasibility Summary & Timeline Gauge Card */}
-      <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors duration-200">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -443,9 +443,9 @@ export function FeasibilitySimulatorPanel({
                       <button
                         type="button"
                         onClick={() => handleTogglePhase(item.id, "phase1")}
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 ${
                           isPhase1
-                            ? "bg-[#0F172A] text-white"
+                            ? "bg-[#0F172A] text-white shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
                             : "text-[#64748B] hover:text-[#0F172A]"
                         }`}
                       >
@@ -454,9 +454,9 @@ export function FeasibilitySimulatorPanel({
                       <button
                         type="button"
                         onClick={() => handleTogglePhase(item.id, "phase2")}
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 ${
                           !isPhase1
-                            ? "bg-amber-600 text-white"
+                            ? "bg-amber-600 text-white shadow-[0_1px_2px_rgba(217,119,6,0.2)]"
                             : "text-[#64748B] hover:text-[#0F172A]"
                         }`}
                       >

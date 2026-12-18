@@ -52,9 +52,10 @@ const SCENARIO_DISPLAY_LABELS: Record<string, string> = {
 };
 
 const INLINE_STAGES = [
-  "1. Reading sources",
-  "2. Checking exact quotes",
-  "3. Reconciling conflicts",
+  "Parsing sources…",
+  "Extracting scope…",
+  "Checking cross-doc conflicts…",
+  "Verifying exact quotes…",
 ] as const;
 
 const SOURCE_TYPES: readonly DiscoverySourceType[] = [
@@ -246,7 +247,7 @@ export function InputPane({
       setInlineStageIndex((prev) =>
         prev < INLINE_STAGES.length - 1 ? prev + 1 : prev
       );
-    }, 900);
+    }, 650);
     return () => window.clearInterval(timer);
   }, [isAnalyzing]);
 
@@ -650,15 +651,15 @@ export function InputPane({
     >
       {/* Card Header + Sample Scenarios + File Dropzone */}
       <div className="space-y-3 border-b border-[#DCE1E7] px-4 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+            <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight text-[#0F172A]">
               {isMultiSourceQueue
                 ? "Discovery Sources"
                 : "Client Message or Notes"}
             </h2>
             {isMultiSourceQueue ? (
-              <span className="rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0F172A]">
+              <span className="shrink-0 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0F172A]">
                 {sources.length} queued
               </span>
             ) : (
@@ -677,7 +678,7 @@ export function InputPane({
                 disabled={isAnalyzing || isParsingFile}
                 onClick={onPasteFromClipboard}
                 title="Paste raw client text from clipboard"
-                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-all duration-150 hover:bg-[#F4F6F9] disabled:opacity-45"
               >
                 <ClipboardPaste className="h-3 w-3 text-[#334155]" />
                 <span>Paste</span>
@@ -689,7 +690,7 @@ export function InputPane({
               disabled={isAnalyzing || isParsingFile}
               onClick={handleOpenAddTextSource}
               title="Add another pasted text note, email, or transcript into the multi-source queue"
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-45 ${
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-150 disabled:opacity-45 ${
                 isAddingTextSource
                   ? "border-[#0F172A] bg-[#0F172A] text-white"
                   : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
@@ -709,7 +710,7 @@ export function InputPane({
                 onClearInput();
               }}
               title="Clear current brief and start fresh"
-              className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#334155] transition-all duration-150 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Eraser className="h-3 w-3" />
               <span>Clear</span>
@@ -719,14 +720,14 @@ export function InputPane({
               <div
                 role="tablist"
                 aria-label="Edit or view message quotes"
-                className="inline-flex rounded-full border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
+                className="inline-flex shrink-0 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={viewMode === "edit"}
                   onClick={() => onChangeViewMode("edit")}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all duration-150 ${
                     viewMode === "edit"
                       ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
                       : "text-[#334155] hover:text-[#0F172A]"
@@ -740,7 +741,7 @@ export function InputPane({
                   role="tab"
                   aria-selected={viewMode === "grounding"}
                   onClick={() => onChangeViewMode("grounding")}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all duration-150 ${
                     viewMode === "grounding"
                       ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.08)]"
                       : "text-[#334155] hover:text-[#0F172A]"
@@ -1052,7 +1053,10 @@ export function InputPane({
       {/* Distraction-Free Document Canvas */}
       <div className="flex flex-1 flex-col overflow-hidden p-4">
         {viewMode === "grounding" && verifiedBrief ? (
-          <div className="flex flex-1 flex-col overflow-hidden rounded-lg border border-[#E6E5E0] bg-[#FAF9F6]/50">
+          <div
+            data-tour="source-grounding"
+            className="flex flex-1 flex-col overflow-hidden rounded-lg border border-[#E6E5E0] bg-[#FAF9F6]/50"
+          >
             {/* Document Switcher (Multi-Source tabs + Client Reply tab) */}
             {(hasMultipleVerifiedSources || replyText !== null) && (
               <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E6E5E0] bg-white px-3 py-2">
