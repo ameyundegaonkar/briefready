@@ -21,6 +21,7 @@ import { DomainChecksSection } from "./components/DomainChecksSection";
 import { DeliverablesChecklist } from "./components/DeliverablesChecklist";
 import { CrossDocumentConflictsPanel } from "./components/CrossDocumentConflictsPanel";
 import { AssumptionsSection } from "./components/AssumptionsSection";
+import { FeasibilitySimulatorPanel } from "./components/FeasibilitySimulatorPanel";
 import { QuestionsPanel } from "./components/QuestionsPanel";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
 import { EmptyStateBlueprint } from "./components/EmptyStateBlueprint";
@@ -67,6 +68,7 @@ import {
   type ProjectType,
   type QuoteSpan,
   type RawExtractionResponse,
+  type SimulatorOverrides,
   type SourceOrigin,
   type VerifiedBrief,
   type VerifiedRequirement,
@@ -244,7 +246,9 @@ function loadPersistedWorkspace(): PersistedWorkspace {
     const activeBriefView: BriefVersionView =
       (rawView === "v2" || rawView === "diff") && v2Brief && briefDelta
         ? rawView
-        : "v1";
+        : rawView === "simulator" && v1Brief
+          ? "simulator"
+          : "v1";
 
     return {
       rawText,
@@ -1166,6 +1170,13 @@ export default function App() {
     addToast(`Accepted Source ${choice} and updated brief`);
   };
 
+  const handleUpdateSimulatorOverrides = (next: SimulatorOverrides) => {
+    updateActiveBrief((prev) => ({
+      ...prev,
+      simulatorOverrides: next,
+    }));
+  };
+
   // Read-only Shareable Client Sign-Off Route
   if (hasSignOffHash(currentHash)) {
     const decoded = decodeSignOffHash(currentHash);
@@ -1466,165 +1477,6 @@ export default function App() {
                   onOpenExport={() => handleOpenExport("markdown")}
                 />
 
-                {activeBriefView !== "diff" &&
-                  (activeBrief.conflicts ?? []).length > 0 && (
-                    <CrossDocumentConflictsPanel
-                      conflicts={activeBrief.conflicts ?? []}
-                      onHighlightClaim={handleHighlight}
-                      onResolveConflict={handleResolveCrossDocumentConflict}
-                    />
-                  )}
-
-                {/* Executive Spec Card: Readiness Score + Status + Collapsible Alignment Notes */}
-                <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xs text-[#334155]">
-                      {buildRiskBannerText(
-                        openMissingCount,
-                        unclearItems.length
-                      )}
-                      {briefMetrics && (
-                        <span className="ml-2 font-mono text-[11px] tabular-nums text-[#334155]">
-                          ({briefMetrics.rawWordCount.toLocaleString()} words →{" "}
-                          {briefMetrics.verifiedQuotesCount} exact quotes)
-                        </span>
-                      )}
-                    </p>
-
-                    <div
-                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
-                        isBriefReady
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                          : "border-[#DCE1E7] bg-[#F4F6F9] text-[#0F172A]"
-                      }`}
-                    >
-                      <span>
-                        {verifiedPillarsCount} of {CORE_SLOTS.length} Key Details
-                        Confirmed
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Compact Readiness Status Line */}
-                  <div
-                    className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
-                      criticalDecisionsNeeded > 0
-                        ? "border-amber-200 bg-[#FFFBEB]"
-                        : "border-emerald-200 bg-emerald-50/75"
-                    }`}
-                  >
-                    {criticalDecisionsNeeded > 0 ? (
-                      <div className="flex items-center gap-2 text-amber-800">
-                        <ShieldAlert className="h-4 w-4 shrink-0 text-[#D97706]" />
-                        <span>
-                          <strong className="font-semibold">
-                            Waiting on{" "}
-                            <span className="font-mono tabular-nums">
-                              {criticalDecisionsNeeded}
-                            </span>{" "}
-                            Essential{" "}
-                            {criticalDecisionsNeeded === 1
-                              ? "Decision"
-                              : "Decisions"}
-                          </strong>
-                          <span className="ml-1.5 text-[#334155]">
-                            ({criticalBlockingLabels.join(", ")})
-                          </span>
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-emerald-700">
-                        <ShieldCheck className="h-4 w-4 shrink-0" />
-                        <span>
-                          <strong className="font-semibold">
-                            Ready to Start — All Key Details Confirmed
-                          </strong>
-                          <span className="ml-1.5 text-[#334155]">
-                            Budget, timeline, and main deliverables are backed by
-                            exact quotes.
-                          </span>
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Scope Blockers & Alignment Pills (Inline expandable detail, zero floating tooltips) */}
-                  {scopeRisks.length > 0 && (
-                    <div className="mt-3 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {visibleRisks.map((risk) => {
-                          const isExpanded = expandedRiskId === risk.id;
-                          const pillClasses =
-                            risk.severity === "high"
-                              ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70"
-                              : risk.severity === "medium"
-                                ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70";
-                          const dotClasses =
-                            risk.severity === "high"
-                              ? "bg-rose-600"
-                              : risk.severity === "medium"
-                                ? "bg-amber-600"
-                                : "bg-emerald-600";
-                          return (
-                            <button
-                              key={risk.id}
-                              type="button"
-                              aria-expanded={isExpanded}
-                              onClick={() =>
-                                setExpandedRiskId((prev) =>
-                                  prev === risk.id ? null : risk.id
-                                )
-                              }
-                              className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${pillClasses}`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClasses}`}
-                              />
-                              <span className="truncate">{risk.title}</span>
-                              {isExpanded ? (
-                                <ChevronUp className="h-3 w-3 shrink-0 opacity-75" />
-                              ) : (
-                                <ChevronDown className="h-3 w-3 shrink-0 opacity-75" />
-                              )}
-                            </button>
-                          );
-                        })}
-
-                        {hiddenRiskCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAllRisks((prev) => !prev)}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-medium text-[#334155] hover:text-[#0F172A]"
-                          >
-                            {showAllRisks ? (
-                              <>
-                                Show fewer
-                                <ChevronUp className="h-3 w-3" />
-                              </>
-                            ) : (
-                              <>
-                                +{hiddenRiskCount} more{" "}
-                                {hiddenRiskCount === 1 ? "item" : "items"}
-                                <ChevronDown className="h-3 w-3" />
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </div>
-
-                      {expandedRiskId && (
-                        <div className="rounded-lg border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-2 text-[11px] leading-relaxed text-[#334155]">
-                          {
-                            scopeRisks.find((r) => r.id === expandedRiskId)
-                              ?.mitigation
-                          }
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-
                 {activeBriefView === "diff" && briefDelta ? (
                   <DiffView
                     delta={briefDelta}
@@ -1632,8 +1484,171 @@ export default function App() {
                       handleHighlight(span, tone, "reply")
                     }
                   />
+                ) : activeBriefView === "simulator" ? (
+                  <FeasibilitySimulatorPanel
+                    brief={activeBrief}
+                    onUpdateOverrides={handleUpdateSimulatorOverrides}
+                    onNotify={addToast}
+                  />
                 ) : (
                   <>
+                    {(activeBrief.conflicts ?? []).length > 0 && (
+                      <CrossDocumentConflictsPanel
+                        conflicts={activeBrief.conflicts ?? []}
+                        onHighlightClaim={handleHighlight}
+                        onResolveConflict={handleResolveCrossDocumentConflict}
+                      />
+                    )}
+
+                    {/* Executive Spec Card: Readiness Score + Status + Collapsible Alignment Notes */}
+                    <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-xs text-[#334155]">
+                          {buildRiskBannerText(
+                            openMissingCount,
+                            unclearItems.length
+                          )}
+                          {briefMetrics && (
+                            <span className="ml-2 font-mono text-[11px] tabular-nums text-[#334155]">
+                              ({briefMetrics.rawWordCount.toLocaleString()} words →{" "}
+                              {briefMetrics.verifiedQuotesCount} exact quotes)
+                            </span>
+                          )}
+                        </p>
+
+                        <div
+                          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
+                            isBriefReady
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-[#DCE1E7] bg-[#F4F6F9] text-[#0F172A]"
+                          }`}
+                        >
+                          <span>
+                            {verifiedPillarsCount} of {CORE_SLOTS.length} Key Details
+                            Confirmed
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Compact Readiness Status Line */}
+                      <div
+                        className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
+                          criticalDecisionsNeeded > 0
+                            ? "border-amber-200 bg-[#FFFBEB]"
+                            : "border-emerald-200 bg-emerald-50/75"
+                        }`}
+                      >
+                        {criticalDecisionsNeeded > 0 ? (
+                          <div className="flex items-center gap-2 text-amber-800">
+                            <ShieldAlert className="h-4 w-4 shrink-0 text-[#D97706]" />
+                            <span>
+                              <strong className="font-semibold">
+                                Waiting on{" "}
+                                <span className="font-mono tabular-nums">
+                                  {criticalDecisionsNeeded}
+                                </span>{" "}
+                                Essential{" "}
+                                {criticalDecisionsNeeded === 1
+                                  ? "Decision"
+                                  : "Decisions"}
+                              </strong>
+                              <span className="ml-1.5 text-[#334155]">
+                                ({criticalBlockingLabels.join(", ")})
+                              </span>
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 text-emerald-700">
+                            <ShieldCheck className="h-4 w-4 shrink-0" />
+                            <span>
+                              <strong className="font-semibold">
+                                Ready to Start — All Key Details Confirmed
+                              </strong>
+                              <span className="ml-1.5 text-[#334155]">
+                                Budget, timeline, and main deliverables are backed by
+                                exact quotes.
+                              </span>
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Scope Blockers & Alignment Pills (Inline expandable detail, zero floating tooltips) */}
+                      {scopeRisks.length > 0 && (
+                        <div className="mt-3 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {visibleRisks.map((risk) => {
+                              const isExpanded = expandedRiskId === risk.id;
+                              const pillClasses =
+                                risk.severity === "high"
+                                  ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100/70"
+                                  : risk.severity === "medium"
+                                    ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70"
+                                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70";
+                              const dotClasses =
+                                risk.severity === "high"
+                                  ? "bg-rose-600"
+                                  : risk.severity === "medium"
+                                    ? "bg-amber-600"
+                                    : "bg-emerald-600";
+                              return (
+                                <button
+                                  key={risk.id}
+                                  type="button"
+                                  aria-expanded={isExpanded}
+                                  onClick={() =>
+                                    setExpandedRiskId((prev) =>
+                                      prev === risk.id ? null : risk.id
+                                    )
+                                  }
+                                  className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${pillClasses}`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClasses}`}
+                                  />
+                                  <span className="truncate">{risk.title}</span>
+                                  {isExpanded ? (
+                                    <ChevronUp className="h-3 w-3 shrink-0 opacity-75" />
+                                  ) : (
+                                    <ChevronDown className="h-3 w-3 shrink-0 opacity-75" />
+                                  )}
+                                </button>
+                              );
+                            })}
+
+                            {hiddenRiskCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setShowAllRisks((prev) => !prev)}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-medium text-[#334155] hover:text-[#0F172A]"
+                              >
+                                {showAllRisks ? (
+                                  <>
+                                    Show fewer
+                                    <ChevronUp className="h-3 w-3" />
+                                  </>
+                                ) : (
+                                  <>
+                                    +{hiddenRiskCount} more{" "}
+                                    {hiddenRiskCount === 1 ? "item" : "items"}
+                                    <ChevronDown className="h-3 w-3" />
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+
+                          {expandedRiskId && (
+                            <div className="rounded-lg border border-[#DCE1E7] bg-[#F4F6F9] px-3 py-2 text-[11px] leading-relaxed text-[#334155]">
+                              {
+                                scopeRisks.find((r) => r.id === expandedRiskId)
+                                  ?.mitigation
+                              }
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </section>
                     {/* Zero Extractable Claims Empty-Result State */}
                     {hasZeroExtractedClaims && (
                       <div className="flex items-start gap-3 rounded-xl border border-amber-200/80 bg-[#FFFBEB] p-4">

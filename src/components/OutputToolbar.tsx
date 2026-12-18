@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ExternalLink,
+  Gauge,
   GitCompareArrows,
   Link2,
   Pencil,
   Send,
 } from "lucide-react";
+import { simulateBriefFeasibility } from "../lib/feasibilitySimulator";
 import {
   PROJECT_TYPES,
   type ProjectType,
   type VerifiedBrief,
 } from "../types/brief";
 
-export type BriefVersionView = "v1" | "v2" | "diff";
+export type BriefVersionView = "v1" | "v2" | "diff" | "simulator";
 
 interface OutputToolbarProps {
   brief: VerifiedBrief;
@@ -74,6 +76,14 @@ export function OutputToolbar({
     setCopiedLink(true);
     window.setTimeout(() => setCopiedLink(false), 1800);
   };
+
+  const simStatus = simulateBriefFeasibility(brief).status;
+  const simDotClass =
+    simStatus === "On Track"
+      ? "bg-emerald-500"
+      : simStatus === "Tight / At Risk"
+        ? "bg-amber-500"
+        : "bg-rose-500";
 
   return (
     <section
@@ -143,7 +153,7 @@ export function OutputToolbar({
         <div
           role="tablist"
           aria-label="Brief version switcher"
-          className="inline-flex shrink-0 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
+          className="inline-flex flex-wrap items-center gap-0.5 rounded-2xl border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
         >
           <button
             type="button"
@@ -195,6 +205,22 @@ export function OutputToolbar({
             }`}
           >
             What Changed
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeBriefView === "simulator"}
+            title="Simulate Phase 1 (MVP) vs. Phase 2 scope and timeline feasibility"
+            onClick={() => onChangeBriefView("simulator")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+              activeBriefView === "simulator"
+                ? "bg-[#0F172A] text-white"
+                : "text-[#334155] hover:text-[#0F172A]"
+            }`}
+          >
+            <Gauge className="h-3.5 w-3.5 shrink-0" />
+            <span>Feasibility &amp; MVP Simulator</span>
+            <span className={`h-1.5 w-1.5 rounded-full ${simDotClass}`} />
           </button>
         </div>
       </div>

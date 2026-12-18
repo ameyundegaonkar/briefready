@@ -1,0 +1,475 @@
+import { useState } from "react";
+import {
+  AlertTriangle,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
+  Gauge,
+  RotateCcw,
+  ShieldAlert,
+} from "lucide-react";
+import {
+  formatTradeOffProposalEmail,
+  simulateBriefFeasibility,
+} from "../lib/feasibilitySimulator";
+import type {
+  ComplexitySize,
+  DeliveryPhase,
+  SimulatorOverrides,
+  VerifiedBrief,
+} from "../types/brief";
+
+interface FeasibilitySimulatorPanelProps {
+  brief: VerifiedBrief;
+  onUpdateOverrides: (next: SimulatorOverrides) => void;
+  onNotify?: (message: string, tone?: "success" | "info" | "error") => void;
+}
+
+const COMPLEXITY_SIZES: readonly ComplexitySize[] = ["S", "M", "L"] as const;
+
+export function FeasibilitySimulatorPanel({
+  brief,
+  onUpdateOverrides,
+  onNotify,
+}: FeasibilitySimulatorPanelProps) {
+  const [copiedProposal, setCopiedProposal] = useState(false);
+  const [showEmailPreview, setShowEmailPreview] = useState(false);
+
+  const overrides: SimulatorOverrides = brief.simulatorOverrides ?? {
+    phaseByItemId: {},
+    sizeByItemId: {},
+    targetWorkingDays: null,
+  };
+
+  const simulation = simulateBriefFeasibility(brief, overrides);
+  const proposalEmail = formatTradeOffProposalEmail(brief, simulation);
+
+  const handleTogglePhase = (itemId: string, nextPhase: DeliveryPhase) => {
+    onUpdateOverrides({
+      ...overrides,
+      phaseByItemId: {
+        ...overrides.phaseByItemId,
+        [itemId]: nextPhase,
+      },
+    });
+  };
+
+  const handleChangeSize = (itemId: string, nextSize: ComplexitySize) => {
+    onUpdateOverrides({
+      ...overrides,
+      sizeByItemId: {
+        ...overrides.sizeByItemId,
+        [itemId]: nextSize,
+      },
+    });
+  };
+
+  const handleChangeTargetDays = (nextDays: number | null) => {
+    onUpdateOverrides({
+      ...overrides,
+      targetWorkingDays: nextDays,
+    });
+  };
+
+  const handleResetSimulator = () => {
+    onUpdateOverrides({
+      phaseByItemId: {},
+      sizeByItemId: {},
+      targetWorkingDays: null,
+    });
+    onNotify?.("Simulator reset to brief defaults", "info");
+  };
+
+  const handleCopyProposal = async () => {
+    try {
+      await navigator.clipboard.writeText(proposalEmail);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = proposalEmail;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedProposal(true);
+    window.setTimeout(() => setCopiedProposal(false), 1800);
+    onNotify?.("Phase 1 vs. Phase 2 Trade-Off Proposal copied");
+  };
+
+  const hasCustomOverrides =
+    Object.keys(overrides.phaseByItemId).length > 0 ||
+    Object.keys(overrides.sizeByItemId).length > 0 ||
+    (overrides.targetWorkingDays !== null &&
+      overrides.targetWorkingDays !== undefined);
+
+  const statusConfig =
+    simulation.status === "On Track"
+      ? {
+          badge: "border-emerald-200 bg-emerald-50 text-emerald-700",
+          bar: "bg-emerald-600",
+          banner: "border-emerald-200 bg-emerald-50/70",
+          icon: CheckCircle2,
+          iconColor: "text-emerald-600",
+        }
+      : simulation.status === "Tight / At Risk"
+        ? {
+            badge: "border-amber-200 bg-amber-50 text-amber-800",
+            bar: "bg-amber-500",
+            banner: "border-amber-200 bg-amber-50/70",
+            icon: AlertTriangle,
+            iconColor: "text-amber-600",
+          }
+        : {
+            badge: "border-rose-200 bg-rose-50 text-rose-700",
+            bar: "bg-rose-600",
+            banner: "border-rose-200 bg-rose-50/70",
+            icon: ShieldAlert,
+            iconColor: "text-rose-600",
+          };
+
+  const StatusIcon = statusConfig.icon;
+  const clampedBarPercent = Math.min(100, Math.max(0, simulation.utilizationPercent));
+
+  return (
+    <div className="space-y-4">
+      {/* Feasibility Summary & Timeline Gauge Card */}
+      <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Gauge className="h-4 w-4 text-[#0F172A]" />
+              <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+                Scope-to-Timeline Feasibility &amp; MVP Simulator
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusConfig.badge}`}
+              >
+                <StatusIcon className={`h-3 w-3 ${statusConfig.iconColor}`} />
+                {simulation.status}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-[#334155]">
+              Profile:{" "}
+              <span className="font-semibold text-[#0F172A]">
+                {simulation.projectType}
+              </span>{" "}
+              · Toggle deliverables between Phase 1 (MVP) and Phase 2 or adjust
+              S/M/L sizing in real time.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {hasCustomOverrides && (
+              <button
+                type="button"
+                onClick={handleResetSimulator}
+                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#334155] hover:bg-[#F4F6F9] hover:text-[#0F172A]"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset Toggles
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowEmailPreview((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-[11px] font-medium text-[#0F172A] hover:bg-[#F4F6F9]"
+            >
+              {showEmailPreview ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5 text-[#334155]" />
+                  Hide Email
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5 text-[#334155]" />
+                  Preview Email
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyProposal()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+            >
+              {copiedProposal ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  Proposal Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Phase 1 vs. Phase 2 Trade-Off Proposal
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Feasibility Meter Bar */}
+        <div className={`mt-4 rounded-xl border p-4 ${statusConfig.banner}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-[#0F172A]">
+                Phase 1 Load:{" "}
+                <span className="font-mono tabular-nums">
+                  {simulation.phase1MinDays}–{simulation.phase1MaxDays} dev-days
+                </span>
+              </span>
+              <span className="text-[#64748B]">·</span>
+              <span className="font-mono text-[11px] tabular-nums text-[#334155]">
+                ~{simulation.phase1LikelyDays} likely days (
+                {simulation.phase1StoryPoints} pts)
+              </span>
+            </div>
+
+            <span className="font-mono text-xs font-semibold tabular-nums text-[#0F172A]">
+              {simulation.daysDelta >= 0
+                ? `${simulation.daysDelta} days under net budget`
+                : `${Math.abs(simulation.daysDelta)} days over net budget`}
+            </span>
+          </div>
+
+          <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-white/90 ring-1 ring-[#DCE1E7]">
+            <div
+              style={{ width: `${clampedBarPercent}%` }}
+              className={`h-full rounded-full transition-all duration-200 ${statusConfig.bar}`}
+            />
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#334155]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <CalendarClock className="h-3.5 w-3.5 text-[#334155]" />
+              <span>
+                Target window:{" "}
+                <strong className="font-mono font-semibold text-[#0F172A]">
+                  {simulation.timeline.grossWorkingDays} working days
+                </strong>{" "}
+                ({simulation.timeline.netBuildDays} net build +{" "}
+                {simulation.timeline.bufferDays} QA/release buffer)
+              </span>
+              <span className="text-[#64748B]">·</span>
+              <span className="max-w-[260px] truncate italic text-[#64748B]">
+                {simulation.timeline.sourceLabel}
+              </span>
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A]">
+              <span>Target days:</span>
+              <input
+                type="number"
+                min={3}
+                max={180}
+                aria-label="Target working days override"
+                value={simulation.timeline.grossWorkingDays}
+                onChange={(e) => {
+                  const val = Number.parseInt(e.target.value, 10);
+                  if (Number.isFinite(val) && val >= 3 && val <= 180) {
+                    handleChangeTargetDays(val);
+                  }
+                }}
+                className="w-12 bg-transparent text-right font-mono font-semibold tabular-nums text-[#0F172A] focus:outline-none"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Phase 1 vs Phase 2 Breakdown Cards */}
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-[#DCE1E7] bg-[#F8FAFC] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#0F172A]">
+                Phase 1 (MVP — Target Launch)
+              </span>
+              <span className="rounded-full bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white">
+                {simulation.phase1Count}{" "}
+                {simulation.phase1Count === 1 ? "item" : "items"}
+              </span>
+            </div>
+            <p className="mt-1.5 font-mono text-sm font-semibold tabular-nums text-[#0F172A]">
+              {simulation.phase1MinDays}–{simulation.phase1MaxDays} dev-days{" "}
+              <span className="text-xs font-normal text-[#64748B]">
+                · {simulation.phase1StoryPoints} story points (
+                {simulation.utilizationPercent}% net capacity)
+              </span>
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#DCE1E7] bg-[#F8FAFC] p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#0F172A]">
+                Phase 2 (Deferred Post-Launch)
+              </span>
+              <span className="rounded-full border border-[#DCE1E7] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#334155]">
+                {simulation.phase2Count}{" "}
+                {simulation.phase2Count === 1 ? "item" : "items"}
+              </span>
+            </div>
+            <p className="mt-1.5 font-mono text-sm font-semibold tabular-nums text-[#334155]">
+              {simulation.phase2MinDays}–{simulation.phase2MaxDays} dev-days{" "}
+              <span className="text-xs font-normal text-[#64748B]">
+                · {simulation.phase2StoryPoints} story points saved for v1.1
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {/* Optional Email Preview */}
+        {showEmailPreview && (
+          <div className="mt-4 rounded-xl border border-[#DCE1E7] bg-[#F8FAFC] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-[#0F172A]">
+                Trade-Off Proposal Email Preview
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyProposal()}
+                className="text-[11px] font-semibold text-emerald-700 hover:underline"
+              >
+                Copy Email
+              </button>
+            </div>
+            <pre className="max-h-[260px] overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#DCE1E7] bg-white p-3 font-sans text-xs leading-relaxed text-[#0F172A]">
+              {proposalEmail}
+            </pre>
+          </div>
+        )}
+      </section>
+
+      {/* Itemized Deliverable Trade-Off Table */}
+      <section className="overflow-hidden rounded-xl border border-[#DCE1E7] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        <div className="flex items-center justify-between border-b border-[#DCE1E7] bg-[#F4F6F9]/80 px-4 py-3">
+          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+            Deliverables Effort &amp; Phase Allocator
+          </h3>
+          <span className="font-mono text-[11px] tabular-nums text-[#334155]">
+            {simulation.items.length} deliverables
+          </span>
+        </div>
+
+        {simulation.items.length === 0 ? (
+          <p className="px-4 py-8 text-center text-xs text-[#64748B]">
+            No deliverables extracted yet. Add deliverables in the Brief tab to
+            run a Phase 1 vs. Phase 2 simulation.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#DCE1E7]/70">
+            {simulation.items.map((item) => {
+              const isPhase1 = item.phase === "phase1";
+              return (
+                <div
+                  key={item.id}
+                  className={`flex flex-col gap-3 p-4 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+                    isPhase1 ? "bg-white" : "bg-[#F8FAFC]/80"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`text-sm font-medium ${
+                          isPhase1
+                            ? "text-[#0F172A]"
+                            : "text-[#64748B] line-through"
+                        }`}
+                      >
+                        {item.item}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          item.isVerified
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-amber-200 bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {item.isVerified ? "Quote verified" : "Needs confirmation"}
+                      </span>
+                    </div>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {item.heuristicTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded border border-[#DCE1E7] bg-[#F4F6F9] px-1.5 py-0.5 text-[10px] font-medium text-[#334155]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                      <span className="font-mono text-[11px] font-medium tabular-nums text-[#334155]">
+                        {item.minDays}–{item.maxDays} days · {item.storyPoints} pts
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                    {/* Complexity S/M/L Pill Switcher */}
+                    <div
+                      role="group"
+                      aria-label={`Complexity for ${item.item}`}
+                      className="inline-flex rounded-full border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
+                    >
+                      {COMPLEXITY_SIZES.map((sz) => {
+                        const active = item.size === sz;
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => handleChangeSize(item.id, sz)}
+                            title={`Set complexity to ${sz}`}
+                            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
+                              active
+                                ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.1)]"
+                                : "text-[#64748B] hover:text-[#0F172A]"
+                            }`}
+                          >
+                            {sz}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Phase 1 (MVP) vs Phase 2 (Defer) Switcher */}
+                    <div
+                      role="group"
+                      aria-label={`Delivery phase for ${item.item}`}
+                      className="inline-flex rounded-full border border-[#DCE1E7] bg-[#F4F6F9] p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePhase(item.id, "phase1")}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          isPhase1
+                            ? "bg-[#0F172A] text-white"
+                            : "text-[#64748B] hover:text-[#0F172A]"
+                        }`}
+                      >
+                        Phase 1 (MVP)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePhase(item.id, "phase2")}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          !isPhase1
+                            ? "bg-amber-600 text-white"
+                            : "text-[#64748B] hover:text-[#0F172A]"
+                        }`}
+                      >
+                        Phase 2 (Defer)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

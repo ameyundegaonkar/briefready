@@ -252,6 +252,16 @@ export interface DomainCheckItem {
   endChar?: number | null;
 }
 
+export type ComplexitySize = "S" | "M" | "L";
+
+export type DeliveryPhase = "phase1" | "phase2";
+
+export interface SimulatorOverrides {
+  phaseByItemId: Record<string, DeliveryPhase>;
+  sizeByItemId: Record<string, ComplexitySize>;
+  targetWorkingDays?: number | null;
+}
+
 export interface QuestionBuilderConfig {
   disabledKeys: string[];
   order: string[];
@@ -272,6 +282,7 @@ export interface VerifiedBrief {
   domainChecks?: DomainCheckItem[];
   customQuestions?: CustomQuestionItem[];
   questionConfig?: QuestionBuilderConfig;
+  simulatorOverrides?: SimulatorOverrides;
   analyzedAt: string;
 }
 
