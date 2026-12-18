@@ -100,9 +100,9 @@ const MAX_MULTI_SOURCE_COUNT = 12;
 const PER_ATTEMPT_TIMEOUT_MS = 12_000;
 
 export const DEFAULT_GEMINI_MODELS = [
+  "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
+  "gemini-3.0-flash",
 ] as const;
 
 export function buildModelFallbackChain(
@@ -875,7 +875,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       null;
     let modelUsed: string | null = null;
     let lastError: unknown = null;
-    const failedModels: Array<{ model: string; reason: string }> = [];
+    const failedModels: Array<{
+      model: string;
+      attempt: number;
+      status: number | null;
+      error: string;
+    }> = [];
 
     for (const model of modelChain) {
       const maxAttempts = 2;
@@ -899,11 +904,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           break;
         } catch (err) {
           lastError = err;
-          const reason = sanitizeErrorMessage(err);
+          const status = extractErrorStatus(err);
+          const exactError =
+            err instanceof Error ? err.message : String(err);
+          const safeError = sanitizeErrorMessage(err);
+
+          console.warn(
+            `[BriefReady /api/analyze] model=${model} attempt=${attempt + 1}/${maxAttempts} status=${status ?? "unknown"} error=${exactError}`
+          );
+          failedModels.push({
+            model,
+            attempt: attempt + 1,
+            status,
+            error: safeError,
+          });
 
           // 404 or 429 fail over immediately to the next model in the chain
           if (isModelNotFoundError(err) || isRateLimitError(err)) {
-            failedModels.push({ model, reason });
             break;
           }
 
@@ -913,8 +930,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
           if (attempt < maxAttempts - 1) {
             await new Promise((resolve) => setTimeout(resolve, 450));
-          } else {
-            failedModels.push({ model, reason });
           }
         }
       }
@@ -924,18 +939,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!response || !modelUsed) {
       console.warn(
         "[BriefReady /api/analyze] All Gemini fallback models failed:",
-        failedModels
+        JSON.stringify(failedModels)
       );
       if (isRateLimitError(lastError)) {
         return res.status(429).json({
           error:
             "Gemini API rate limit reached across all fallback models (429). Please wait a few seconds or use Offline Demo Fallback.",
           attemptedModels: modelChain,
+          failedModels,
         });
       }
       return res.status(503).json({
         error: `All Gemini fallback models failed (${sanitizeErrorMessage(lastError)}).`,
         attemptedModels: modelChain,
+        failedModels,
       });
     }
 
@@ -944,11 +961,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(502).json({
         error: "Extraction failed: empty response received from Gemini.",
         modelUsed,
+        failedModels,
       });
     }
 
     const validated = parseAndValidateExtraction(responseText);
-    console.info(`[BriefReady /api/analyze] Succeeded with model=${modelUsed}`);
+    if (failedModels.length > 0) {
+      console.info(
+        `[BriefReady /api/analyze] Succeeded with model=${modelUsed} after ${failedModels.length} prior failure(s)`
+      );
+    } else {
+      console.info(`[BriefReady /api/analyze] Succeeded with model=${modelUsed}`);
+    }
     return res.status(200).json({
       ...validated,
       modelUsed,
