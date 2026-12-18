@@ -210,7 +210,6 @@ const RESPONSE_SCHEMA: Schema = {
     },
     projectType: {
       type: Type.STRING,
-      format: "enum",
       enum: [...PROJECT_TYPES],
       description: "Primary software/project category detected from source text.",
     },
@@ -227,7 +226,6 @@ const RESPONSE_SCHEMA: Schema = {
           },
           slot: {
             type: Type.STRING,
-            format: "enum",
             enum: [...REQUIREMENT_SLOTS],
             description: "Target project brief slot for this requirement.",
           },
@@ -238,7 +236,6 @@ const RESPONSE_SCHEMA: Schema = {
           },
           proposedStatus: {
             type: Type.STRING,
-            format: "enum",
             enum: ["confirmed", "unclear"],
             description:
               "confirmed if concrete and unambiguous; unclear if vague, subjective, or incomplete.",
@@ -324,12 +321,10 @@ const RESPONSE_SCHEMA: Schema = {
           topic: { type: Type.STRING },
           slot: {
             type: Type.STRING,
-            format: "enum",
             enum: [...REQUIREMENT_SLOTS],
           },
           severity: {
             type: Type.STRING,
-            format: "enum",
             enum: ["high", "medium", "low"],
           },
           claimA: {
@@ -427,25 +422,75 @@ function sanitizeIncomingText(input: string): string {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
 }
 
+function redactSecrets(text: string): string {
+  return text
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED_KEY]")
+    .replace(/([?&]key=)[^&\s"']+/gi, "$1[REDACTED_KEY]");
+}
+
 function sanitizeErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : "Unknown extraction error.";
-  const firstLine = raw.split(/\r?\n/)[0]?.trim() ?? "";
+  const cleaned = redactSecrets(raw);
+  const firstLine = cleaned.split(/\r?\n/)[0]?.trim() ?? "";
   if (!firstLine || /\bat\s+\S+\s+\(/.test(firstLine)) {
     return "Extraction failed due to an unexpected upstream error.";
   }
-  return firstLine.slice(0, 220);
+  return firstLine.slice(0, 260);
+}
+
+function extractErrorDetails(err: unknown): string {
+  const parts: string[] = [];
+  if (err instanceof Error && err.message) {
+    parts.push(err.message);
+  }
+  if (isRecord(err)) {
+    if (err.errorDetails !== undefined) {
+      try {
+        parts.push(`errorDetails=${JSON.stringify(err.errorDetails)}`);
+      } catch {
+        // ignore serialization issue
+      }
+    }
+    if (err.details !== undefined) {
+      try {
+        parts.push(`details=${JSON.stringify(err.details)}`);
+      } catch {
+        // ignore serialization issue
+      }
+    }
+    if (isRecord(err.error)) {
+      try {
+        parts.push(`error=${JSON.stringify(err.error)}`);
+      } catch {
+        // ignore serialization issue
+      }
+    }
+  }
+  const combined = redactSecrets(
+    parts.filter(Boolean).join(" | ") || String(err)
+  ).replace(/\s+/g, " ");
+  return combined.slice(0, 600);
 }
 
 function extractErrorStatus(err: unknown): number | null {
   if (isRecord(err) && typeof err.status === "number") {
     return err.status;
   }
+  if (isRecord(err) && typeof err.statusCode === "number") {
+    return err.statusCode;
+  }
   if (isRecord(err) && typeof err.code === "number") {
     return err.code;
   }
   const msg = err instanceof Error ? err.message : String(err);
-  const match = /\b(404|429|503|500|502|504)\b/.exec(msg);
+  const match = /\b(400|404|429|503|500|502|504)\b/.exec(msg);
   return match ? Number.parseInt(match[1], 10) : null;
+}
+
+function isInvalidArgumentError(err: unknown): boolean {
+  const status = extractErrorStatus(err);
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return status === 400 || msg.includes("invalid_argument");
 }
 
 function isModelNotFoundError(err: unknown): boolean {
@@ -480,15 +525,6 @@ function isTimeoutError(err: unknown): boolean {
   );
 }
 
-function isThinkingUnsupportedError(err: unknown): boolean {
-  const status = extractErrorStatus(err);
-  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-  return (
-    (status === 400 || msg.includes("invalid_argument")) &&
-    (msg.includes("thinking") || msg.includes("thinking_budget"))
-  );
-}
-
 function isFailoverEligibleError(err: unknown): boolean {
   const status = extractErrorStatus(err);
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
@@ -496,6 +532,7 @@ function isFailoverEligibleError(err: unknown): boolean {
     isModelNotFoundError(err) ||
     isRateLimitError(err) ||
     isTimeoutError(err) ||
+    isInvalidArgumentError(err) ||
     status === 503 ||
     status === 502 ||
     status === 504 ||
@@ -843,9 +880,15 @@ function normalizeDetectedSlots(value: unknown): Record<CoreSlot, string> {
 }
 
 function parseAndValidateExtraction(text: string): RawExtractionResponse {
+  const cleanedText = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(cleanedText);
   } catch {
     throw new Error("Model response was not valid JSON.");
   }
@@ -956,19 +999,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     for (const model of modelChain) {
       const maxAttempts = 2;
-      let disableThinkingConfig = false;
+      let includeResponseSchema = true;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        try {
-          const generateConfig: Record<string, unknown> = {
-            systemInstruction: SYSTEM_INSTRUCTION,
-            responseMimeType: "application/json",
-            responseSchema: RESPONSE_SCHEMA,
-            temperature: 0.1,
-          };
-          if (!disableThinkingConfig) {
-            generateConfig.thinkingConfig = { thinkingBudget: 0 };
-          }
+        const generateConfig: Record<string, unknown> = {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          responseMimeType: "application/json",
+          temperature: 0.1,
+        };
+        if (includeResponseSchema) {
+          generateConfig.responseSchema = RESPONSE_SCHEMA;
+        }
 
+        const requestPayloadMeta = {
+          model,
+          contentsLength: contents.length,
+          configKeys: Object.keys(generateConfig),
+          responseMimeType: generateConfig.responseMimeType,
+          hasResponseSchema: includeResponseSchema,
+          responseSchemaKeys: includeResponseSchema
+            ? Object.keys(RESPONSE_SCHEMA.properties ?? {})
+            : [],
+          temperature: generateConfig.temperature,
+        };
+
+        try {
           response = await withTimeout(
             ai.models.generateContent({
               model,
@@ -982,19 +1036,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           break;
         } catch (err) {
           lastError = err;
-          if (!disableThinkingConfig && isThinkingUnsupportedError(err)) {
-            disableThinkingConfig = true;
-            continue;
-          }
-
           const status = extractErrorStatus(err);
-          const exactError =
-            err instanceof Error ? err.message : String(err);
+          const errorDetails = extractErrorDetails(err);
           const safeError = sanitizeErrorMessage(err);
 
           console.warn(
-            `[BriefReady /api/analyze] model=${model} attempt=${attempt + 1}/${maxAttempts} status=${status ?? "unknown"} error=${exactError}`
+            "[BriefReady /api/analyze] Gemini attempt failed:",
+            JSON.stringify({
+              requestPayload: requestPayloadMeta,
+              attempt: attempt + 1,
+              maxAttempts,
+              status: status ?? "unknown",
+              errorBody: errorDetails,
+            })
           );
+
+          // If a model rejects responseSchema with 400 INVALID_ARGUMENT, retry once with JSON mime-type only
+          if (
+            includeResponseSchema &&
+            isInvalidArgumentError(err) &&
+            attempt < maxAttempts - 1
+          ) {
+            includeResponseSchema = false;
+            continue;
+          }
+
           modelErrors.push({
             model,
             attempt: attempt + 1,
@@ -1002,8 +1068,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             error: safeError,
           });
 
-          // 404 or 429 fail over immediately to the next model in the chain
-          if (isModelNotFoundError(err) || isRateLimitError(err)) {
+          // 404, 429, or persistent 400 fail over immediately to the next model in the chain
+          if (
+            isModelNotFoundError(err) ||
+            isRateLimitError(err) ||
+            isInvalidArgumentError(err)
+          ) {
             break;
           }
 
