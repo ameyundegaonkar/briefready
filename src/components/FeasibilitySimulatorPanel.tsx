@@ -400,36 +400,64 @@ export function FeasibilitySimulatorPanel({
               </span>
             </div>
 
-            <label className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A] focus-within:border-[#0F172A] focus-within:ring-2 focus-within:ring-[#0F172A]/15">
-              <span>Target days:</span>
-              <input
-                type="number"
-                min={1}
-                max={180}
-                aria-label="Target working days override"
-                value={targetDaysDraft}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setTargetDaysDraft(raw);
-                  const val = Number.parseInt(raw, 10);
-                  if (Number.isFinite(val)) {
-                    const clamped = Math.min(180, Math.max(1, val));
-                    handleChangeTargetDays(clamped);
-                  }
-                }}
-                onBlur={() => {
-                  const val = Number.parseInt(targetDaysDraft, 10);
-                  const clamped = Number.isFinite(val)
-                    ? Math.min(180, Math.max(1, val))
-                    : 1;
-                  setTargetDaysDraft(String(clamped));
-                  if (clamped !== simulation.timeline.grossWorkingDays) {
-                    handleChangeTargetDays(clamped);
-                  }
-                }}
-                className="w-12 bg-transparent text-right font-mono font-semibold tabular-nums text-[#0F172A] focus:outline-none"
-              />
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                  simulation.timeline.isOverridden
+                    ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                    : simulation.timeline.timelineDetected
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-[#DCE1E7] bg-white text-[#475569]"
+                }`}
+              >
+                {simulation.timeline.isOverridden
+                  ? "Custom override"
+                  : simulation.timeline.timelineDetected
+                    ? "Extracted from client brief"
+                    : "Default 3-week baseline"}
+              </span>
+
+              {simulation.timeline.isOverridden && (
+                <button
+                  type="button"
+                  onClick={() => handleChangeTargetDays(null)}
+                  className="text-[11px] font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900"
+                >
+                  Reset
+                </button>
+              )}
+
+              <label className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A] focus-within:border-[#0F172A] focus-within:ring-2 focus-within:ring-[#0F172A]/15">
+                <span>Target days:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  aria-label="Target working days override"
+                  value={targetDaysDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setTargetDaysDraft(raw);
+                    const val = Number.parseInt(raw, 10);
+                    if (Number.isFinite(val)) {
+                      const clamped = Math.min(180, Math.max(1, val));
+                      handleChangeTargetDays(clamped);
+                    }
+                  }}
+                  onBlur={() => {
+                    const val = Number.parseInt(targetDaysDraft, 10);
+                    const clamped = Number.isFinite(val)
+                      ? Math.min(180, Math.max(1, val))
+                      : 1;
+                    setTargetDaysDraft(String(clamped));
+                    if (clamped !== simulation.timeline.grossWorkingDays) {
+                      handleChangeTargetDays(clamped);
+                    }
+                  }}
+                  className="w-12 bg-transparent text-right font-mono font-semibold tabular-nums text-[#0F172A] focus:outline-none"
+                />
+              </label>
+            </div>
           </div>
         </div>
 
@@ -497,13 +525,19 @@ export function FeasibilitySimulatorPanel({
 
       {/* Itemized Deliverable Trade-Off Table */}
       <section className="overflow-hidden rounded-xl border border-[#DCE1E7] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-        <div className="flex items-center justify-between border-b border-[#DCE1E7] bg-[#F4F6F9]/80 px-4 py-3">
-          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
-            Deliverables Effort &amp; Phase Allocator
-          </h3>
-          <span className="font-mono text-[11px] tabular-nums text-[#334155]">
-            {simulation.items.length} deliverables
-          </span>
+        <div className="border-b border-[#DCE1E7] bg-[#F4F6F9]/80 px-4 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+              Deliverables Effort &amp; Phase Allocator
+            </h3>
+            <span className="font-mono text-[11px] tabular-nums text-[#334155]">
+              {simulation.items.length} deliverables
+            </span>
+          </div>
+          <p className="mt-0.5 text-[11px] text-[#64748B]">
+            Effort sizes are auto-estimated from each deliverable&apos;s scope
+            keywords. Adjust them anytime to match your team&apos;s pace.
+          </p>
         </div>
 
         {simulation.items.length === 0 ? (
@@ -568,19 +602,23 @@ export function FeasibilitySimulatorPanel({
                     >
                       {COMPLEXITY_SIZES.map((sz) => {
                         const active = item.size === sz;
+                        const band =
+                          sz === "S" ? bandS : sz === "M" ? bandM : bandL;
+                        const labelWord =
+                          sz === "S" ? "Small" : sz === "M" ? "Medium" : "Large";
                         return (
                           <button
                             key={sz}
                             type="button"
                             onClick={() => handleChangeSize(item.id, sz)}
-                            title={`Set complexity to ${sz}`}
-                            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
+                            title={`${labelWord}: ${band.minDays}–${band.maxDays} dev-days (${band.storyPoints} story points)`}
+                            className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums transition-colors ${
                               active
                                 ? "bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.1)]"
                                 : "text-[#64748B] hover:text-[#0F172A]"
                             }`}
                           >
-                            {sz}
+                            {sz} ({band.minDays}–{band.maxDays}d)
                           </button>
                         );
                       })}

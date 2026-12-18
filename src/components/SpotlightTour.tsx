@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Compass,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Compass, X } from "lucide-react";
 
 interface TourStep {
   target: string;
@@ -17,53 +10,32 @@ interface TourStep {
 
 const TOUR_STEPS: readonly TourStep[] = [
   {
+    target: "dropzone",
+    fallbackTargets: ["samples"],
+    title: "Paste or Upload Sources",
+    description:
+      "Paste messy client emails or chat notes, or drop .txt, .eml, and .pdf files directly into the workspace.",
+  },
+  {
     target: "round3-demo",
     fallbackTargets: ["multi-doc-sample", "samples"],
-    title: "Welcome & 1-Click Demo",
+    title: "1-Click Samples & Multi-Doc Demo",
     description:
-      "Load three conflicting client files and run the full verification workflow in one click so you can test every guardrail immediately.",
+      "Try any sample brief—or click Try Full Round 3 Demo →—to test conflicting files and guardrails instantly without typing.",
   },
   {
-    target: "source-grounding",
-    fallbackTargets: ["dropzone", "samples"],
-    title: "Exact Quote Provenance",
+    target: "analyze-btn",
+    fallbackTargets: ["samples"],
+    title: "Extract Project Brief",
     description:
-      "Every confirmed requirement links directly back to your client's exact words so nothing is guessed or invented.",
+      "Extracts quote-backed requirements, flags cross-document contradictions, and checks timeline feasibility against exact character offsets.",
   },
   {
-    target: "conflicts-panel",
-    fallbackTargets: ["workspace"],
-    title: "Cross-Document Conflict Resolver",
+    target: "workspace",
+    fallbackTargets: ["header-actions"],
+    title: "Review, Simulate & Get Sign-Off",
     description:
-      "Spot contradictions across emails, calls, and specs early and pick one governing source before kickoff.",
-  },
-  {
-    target: "simulator-meter",
-    fallbackTargets: ["simulator-panel", "simulator-tab", "workspace"],
-    title: "Feasibility & MVP Simulator",
-    description:
-      "Stress-test deliverables against your target launch window so you can negotiate Phase 1 vs. Phase 2 scope with transparent effort math.",
-  },
-  {
-    target: "signoff-sync-group",
-    fallbackTargets: ["signoff-status", "header-actions"],
-    title: "Live Client Sign-Off Sync",
-    description:
-      "Share a read-only approval link and watch your client's confirmation sync straight back into the workspace.",
-  },
-  {
-    target: "execution-export",
-    fallbackTargets: ["header-actions", "workspace"],
-    title: "Execution Handoff Export",
-    description:
-      "Once scope is confirmed or approved, export quote-backed tickets directly to Linear/Jira CSV or GitHub Issues.",
-  },
-  {
-    target: "scope-shield",
-    fallbackTargets: ["workspace"],
-    title: "Mid-Sprint Scope-Creep Shield",
-    description:
-      "Compare mid-project client add-ons against your locked baseline and draft a polite Phase 2 quote before losing margin.",
+      "Inspect verified quotes, negotiate Phase 1 vs. Phase 2 scope in the MVP simulator, share a live client #signoff= link, and export tasks.",
   },
 ] as const;
 
@@ -76,21 +48,10 @@ interface SpotlightRect {
 
 interface SpotlightTourProps {
   isOpen: boolean;
-  isAnalyzing: boolean;
-  hasActiveBrief: boolean;
   onClose: () => void;
-  onPrepareStep: (stepIndex: number) => void;
-  onLoadMultiDocDemo: () => void;
 }
 
-export function SpotlightTour({
-  isOpen,
-  isAnalyzing,
-  hasActiveBrief,
-  onClose,
-  onPrepareStep,
-  onLoadMultiDocDemo,
-}: SpotlightTourProps) {
+export function SpotlightTour({ isOpen, onClose }: SpotlightTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [spotlight, setSpotlight] = useState<SpotlightRect | null>(null);
   const [popoverPos, setPopoverPos] = useState<{
@@ -98,115 +59,103 @@ export function SpotlightTour({
     left: number;
     width: number;
   } | null>(null);
-  const [usingFallbackTarget, setUsingFallbackTarget] = useState(false);
-  const [isCardReady, setIsCardReady] = useState(true);
 
   const currentStep = TOUR_STEPS[stepIndex];
 
-  const findVisibleTarget = useCallback((): {
-    el: HTMLElement | null;
-    isFallback: boolean;
-  } => {
+  const findVisibleTarget = useCallback((): HTMLElement | null => {
     const candidates = [
       currentStep.target,
       ...(currentStep.fallbackTargets ?? []),
       "workspace",
     ];
-    for (let i = 0; i < candidates.length; i++) {
-      const el = document.querySelector<HTMLElement>(
-        `[data-tour="${candidates[i]}"]`
-      );
+    for (const key of candidates) {
+      const el = document.querySelector<HTMLElement>(`[data-tour="${key}"]`);
       if (el) {
         const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
-          return { el, isFallback: i > 0 };
+          return el;
         }
       }
     }
-    return { el: null, isFallback: false };
+    return null;
   }, [currentStep.target, currentStep.fallbackTargets]);
 
-  const applyMeasurements = useCallback(
-    (el: HTMLElement | null, isFallback: boolean) => {
-      setUsingFallbackTarget(isFallback);
+  const measureAndPlace = useCallback((el: HTMLElement | null) => {
+    if (!el) {
+      setSpotlight(null);
+      setPopoverPos(null);
+      return;
+    }
 
-      if (!el) {
-        setSpotlight(null);
-        setPopoverPos(null);
-        setIsCardReady(true);
-        return;
-      }
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      setSpotlight(null);
+      setPopoverPos(null);
+      return;
+    }
 
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) {
-        setSpotlight(null);
-        setPopoverPos(null);
-        setIsCardReady(true);
-        return;
-      }
+    const pad = 6;
+    const topSpot = Math.max(4, rect.top - pad);
+    const leftSpot = Math.max(4, rect.left - pad);
+    const widthSpot = Math.min(
+      window.innerWidth - leftSpot - 4,
+      rect.width + pad * 2
+    );
+    const heightSpot = Math.min(
+      rect.height + pad * 2,
+      Math.max(88, window.innerHeight - topSpot - 16)
+    );
 
-      const pad = 6;
-      const topSpot = Math.max(4, rect.top - pad);
-      const leftSpot = Math.max(4, rect.left - pad);
-      const widthSpot = Math.min(
-        window.innerWidth - leftSpot - 4,
-        rect.width + pad * 2
-      );
-      const heightSpot = Math.min(
-        rect.height + pad * 2,
-        Math.max(88, window.innerHeight - topSpot - 16)
-      );
+    setSpotlight({
+      top: topSpot,
+      left: leftSpot,
+      width: widthSpot,
+      height: heightSpot,
+    });
 
-      setSpotlight({
-        top: topSpot,
-        left: leftSpot,
-        width: widthSpot,
-        height: heightSpot,
-      });
+    const cardWidth = Math.min(388, window.innerWidth - 24);
+    const estimatedHeight = 224;
+    const gap = 14;
 
-      // Calm, predictable placement anchored cleanly near the active area
-      const cardWidth = Math.min(392, window.innerWidth - 24);
-      const estimatedHeight = 236;
-      const gap = 14;
+    const isLeftColumn = leftSpot + widthSpot / 2 < window.innerWidth * 0.46;
+    const spaceRight = window.innerWidth - (leftSpot + widthSpot);
+    const spaceBelow = window.innerHeight - (topSpot + heightSpot);
+    const spaceAbove = topSpot;
 
-      const isLeftColumn =
-        leftSpot + widthSpot / 2 < window.innerWidth * 0.46;
-      const spaceBelow = window.innerHeight - (topSpot + heightSpot);
-      const spaceAbove = topSpot;
-      const spaceRight = window.innerWidth - (leftSpot + widthSpot);
+    let popTop: number;
+    let popLeft: number;
 
-      let popTop: number;
-      let popLeft: number;
-
-      if (isLeftColumn && spaceRight >= cardWidth + gap + 12) {
-        popTop = Math.max(72, Math.min(window.innerHeight - estimatedHeight - 16, topSpot));
-        popLeft = leftSpot + widthSpot + gap;
-      } else if (spaceBelow >= estimatedHeight + gap) {
-        popTop = topSpot + heightSpot + gap;
-        popLeft = leftSpot;
-      } else if (spaceAbove >= estimatedHeight + gap + 56) {
-        popTop = topSpot - estimatedHeight - gap;
-        popLeft = leftSpot;
-      } else {
-        // Steady lower-right dock when a tall section fills the viewport
-        popTop = window.innerHeight - estimatedHeight - 18;
-        popLeft = window.innerWidth - cardWidth - 18;
-      }
-
-      popLeft = Math.max(
-        12,
-        Math.min(window.innerWidth - cardWidth - 12, popLeft)
-      );
+    if (isLeftColumn && spaceRight >= cardWidth + gap + 12) {
       popTop = Math.max(
-        16,
-        Math.min(window.innerHeight - estimatedHeight - 16, popTop)
+        72,
+        Math.min(window.innerHeight - estimatedHeight - 16, topSpot)
       );
+      popLeft = leftSpot + widthSpot + gap;
+    } else if (spaceBelow >= estimatedHeight + gap) {
+      popTop = topSpot + heightSpot + gap;
+      popLeft = leftSpot;
+    } else if (spaceAbove >= estimatedHeight + gap + 56) {
+      popTop = topSpot - estimatedHeight - gap;
+      popLeft = leftSpot;
+    } else {
+      popTop = Math.max(
+        72,
+        Math.min(window.innerHeight - estimatedHeight - 20, topSpot + 24)
+      );
+      popLeft = Math.max(16, (window.innerWidth - cardWidth) / 2);
+    }
 
-      setPopoverPos({ top: popTop, left: popLeft, width: cardWidth });
-      setIsCardReady(true);
-    },
-    []
-  );
+    popLeft = Math.max(
+      12,
+      Math.min(window.innerWidth - cardWidth - 12, popLeft)
+    );
+    popTop = Math.max(
+      16,
+      Math.min(window.innerHeight - estimatedHeight - 16, popTop)
+    );
+
+    setPopoverPos({ top: popTop, left: popLeft, width: cardWidth });
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -214,53 +163,45 @@ export function SpotlightTour({
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    onPrepareStep(stepIndex);
-  }, [isOpen, stepIndex, hasActiveBrief, onPrepareStep]);
-
   useLayoutEffect(() => {
     if (!isOpen) return;
-    setIsCardReady(false);
 
-    let scrollSettleTimer = 0;
-    const renderSettleTimer = window.setTimeout(() => {
-      const { el, isFallback } = findVisibleTarget();
+    let settleTimer = 0;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = findVisibleTarget();
       if (!el) {
-        applyMeasurements(null, false);
+        measureAndPlace(null);
         return;
       }
 
       const rect = el.getBoundingClientRect();
-      const comfortablyInView =
-        rect.top >= 72 &&
-        rect.bottom <= window.innerHeight - 28 &&
-        rect.left >= 0 &&
-        rect.right <= window.innerWidth;
+      const isOffscreen =
+        rect.top < 64 ||
+        rect.bottom > window.innerHeight - 16 ||
+        rect.left < 0 ||
+        rect.right > window.innerWidth;
 
-      if (comfortablyInView) {
-        applyMeasurements(el, isFallback);
+      if (isOffscreen) {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        settleTimer = window.setTimeout(() => {
+          measureAndPlace(findVisibleTarget());
+        }, 280);
       } else {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        scrollSettleTimer = window.setTimeout(() => {
-          const settled = findVisibleTarget();
-          applyMeasurements(settled.el, settled.isFallback);
-        }, 320);
+        measureAndPlace(el);
       }
-    }, 120);
+    });
 
     const handleResize = () => {
-      const current = findVisibleTarget();
-      applyMeasurements(current.el, current.isFallback);
+      measureAndPlace(findVisibleTarget());
     };
 
     window.addEventListener("resize", handleResize);
     return () => {
-      window.clearTimeout(renderSettleTimer);
-      if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
+      window.cancelAnimationFrame(rafId);
+      if (settleTimer) window.clearTimeout(settleTimer);
       window.removeEventListener("resize", handleResize);
     };
-  }, [isOpen, stepIndex, hasActiveBrief, findVisibleTarget, applyMeasurements]);
+  }, [isOpen, stepIndex, findVisibleTarget, measureAndPlace]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -287,7 +228,7 @@ export function SpotlightTour({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="BriefReady 7-step quick tour"
+      aria-label="BriefReady 4-step quick tour"
       className="fixed inset-0 z-50 print:hidden"
     >
       <div
@@ -323,11 +264,9 @@ export function SpotlightTour({
             : undefined
         }
         className={`fixed z-10 rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_20px_48px_rgba(15,23,42,0.22)] transition-[opacity,transform] duration-200 ease-out ${
-          isCardReady ? "opacity-100 translate-y-0" : "opacity-85 translate-y-1"
-        } ${
           popoverPos
             ? ""
-            : "left-1/2 top-1/2 w-[min(392px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2"
+            : "left-1/2 top-1/2 w-[min(388px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -349,7 +288,7 @@ export function SpotlightTour({
         <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#F4F6F9]">
           <div
             style={{ width: `${progressPercent}%` }}
-            className="h-full rounded-full bg-[#0F172A] transition-all duration-200"
+            className="h-full rounded-full bg-[#0F172A] transition-[width] duration-200 ease-out"
           />
         </div>
 
@@ -359,35 +298,6 @@ export function SpotlightTour({
         <p className="mt-1.5 text-xs leading-relaxed text-[#334155]">
           {currentStep.description}
         </p>
-
-        {!hasActiveBrief && (
-          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/75 p-2.5 text-[11px] text-amber-900">
-            <p>
-              {isFirst
-                ? "Want to see all 7 tour stops highlighted live?"
-                : "No brief extracted yet — load the 3-source conflict demo to spotlight this panel live."}
-            </p>
-            <button
-              type="button"
-              disabled={isAnalyzing}
-              onClick={() => {
-                onLoadMultiDocDemo();
-                if (isFirst) setStepIndex(1);
-              }}
-              className="mt-1.5 inline-flex items-center gap-1.5 font-semibold text-emerald-700 underline decoration-emerald-400 underline-offset-4 transition-colors hover:text-emerald-900 disabled:opacity-50"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Load &amp; Verify Multi-Doc Conflict Demo (~0ms)</span>
-            </button>
-          </div>
-        )}
-
-        {hasActiveBrief && usingFallbackTarget && stepIndex === 2 && (
-          <p className="mt-2 text-[11px] italic text-[#64748B]">
-            Tip: Load the Multi-Doc Conflict Sample in Step 1 to see live
-            cross-document conflict cards here.
-          </p>
-        )}
 
         <div className="mt-4 flex items-center justify-between border-t border-[#DCE1E7] pt-3">
           <div className="flex items-center gap-1.5">

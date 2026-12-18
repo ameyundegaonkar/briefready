@@ -1506,110 +1506,7 @@ export default function App() {
     } catch {
       // Ignore storage errors cleanly.
     }
-
-    if (v1Brief || v2Brief) {
-      setActiveBriefView("v1");
-      setActiveFilter("all");
-      setMobilePane("brief");
-    }
-
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    document.documentElement.scrollTo({ top: 0, behavior: "smooth" });
-    document
-      .querySelectorAll<HTMLElement>(
-        "[data-tour='source-grounding'], .overflow-y-auto"
-      )
-      .forEach((node) => {
-        node.scrollTo({ top: 0, behavior: "smooth" });
-      });
-
-    window.setTimeout(() => {
-      const topTarget =
-        document.querySelector<HTMLElement>(
-          "[data-tour='header-actions'] button, [data-tour='round3-demo'], [data-tour='samples'] button"
-        ) ?? document.querySelector<HTMLElement>("header button");
-      topTarget?.focus({ preventScroll: true });
-    }, 120);
-  }, [v1Brief, v2Brief]);
-
-  const handleLoadMultiDocDemoForTour = useCallback(() => {
-    const clonedSources: DiscoverySource[] = MULTI_DOC_CONFLICT_PRESET.sources.map(
-      (src) => ({ ...src })
-    );
-    const combinedText = clonedSources.map((s) => s.text).join("\n\n");
-    const cachedMulti = getCachedMultiSourceExtraction(clonedSources);
-    setUserCleared(false);
-    setSources(clonedSources);
-    setActiveSourceId(clonedSources[0]?.sourceId ?? null);
-    setRawText(combinedText);
-    setError(null);
-    setPreflightNotice(null);
-    if (cachedMulti) {
-      const verified = verifyBrief(combinedText, cachedMulti, {
-        sources: clonedSources,
-        isOfflineDemoFallback: true,
-      });
-      setCachedClientBrief(
-        buildAnalysisCacheKey(combinedText, clonedSources),
-        verified
-      );
-      setV1Brief(verified);
-      setV2Brief(null);
-      setBriefDelta(null);
-      setActiveBriefView("v1");
-      setActiveSourceOrigin("initial");
-      setActiveFilter("all");
-      setViewMode("grounding");
-      setMobilePane("brief");
-    }
   }, []);
-
-  const handlePrepareTourStep = useCallback(
-    (stepIdx: number) => {
-      if (stepIdx === 0) {
-        setMobilePane("input");
-        return;
-      }
-
-      if (!activeBrief) {
-        handleLoadMultiDocDemoForTour();
-      } else if (
-        (stepIdx === 1 || stepIdx === 2) &&
-        !(activeBrief.sources && activeBrief.sources.length >= 2)
-      ) {
-        handleLoadMultiDocDemoForTour();
-      }
-
-      if (stepIdx === 1) {
-        setActiveBriefView("v1");
-        setViewMode("grounding");
-        setActiveSourceOrigin("initial");
-        setMobilePane("input");
-        return;
-      }
-      if (stepIdx === 2) {
-        setActiveBriefView("v1");
-        setActiveFilter("all");
-        setMobilePane("brief");
-        return;
-      }
-      if (stepIdx === 3) {
-        setActiveBriefView("simulator");
-        setMobilePane("brief");
-        return;
-      }
-      if (stepIdx === 4 || stepIdx === 5) {
-        setMobilePane("brief");
-        return;
-      }
-      if (stepIdx === 6) {
-        setActiveBriefView("v1");
-        setActiveFilter("all");
-        setMobilePane("brief");
-      }
-    },
-    [activeBrief, handleLoadMultiDocDemoForTour]
-  );
 
   const handleEmptyStatePrimaryAction = () => {
     if (rawText.trim().length > 0) {
@@ -2240,42 +2137,16 @@ export default function App() {
                       />
                     )}
 
-                    {(isExecutionReady || isTourOpen) && (
+                    {isExecutionReady && (
                       <div
                         id="scope-creep-shield"
                         data-tour="scope-shield"
                       >
-                        {isExecutionReady ? (
-                          <ScopeCreepShieldPanel
-                            baselineBrief={v1Brief ?? activeBrief}
-                            signOffState={signOffState}
-                            onNotify={addToast}
-                          />
-                        ) : (
-                          <section
-                            aria-label="Mid-Sprint Scope-Creep Shield Preview"
-                            className="rounded-xl border border-dashed border-[#CBD5E1] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <Lock className="h-4 w-4 text-[#475569]" />
-                                <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
-                                  Mid-Sprint Scope-Creep Shield
-                                </h3>
-                                <span className="rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 text-[10px] font-medium text-[#475569]">
-                                  Unlocks on Approval / Scope Confirmation
-                                </span>
-                              </div>
-                            </div>
-                            <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
-                              Once scope is confirmed or client-approved, paste
-                              mid-project client add-on requests here to detect
-                              out-of-scope additions against your locked v1
-                              baseline and generate a Phase 2 Change Request
-                              reply.
-                            </p>
-                          </section>
-                        )}
+                        <ScopeCreepShieldPanel
+                          baselineBrief={v1Brief ?? activeBrief}
+                          signOffState={signOffState}
+                          onNotify={addToast}
+                        />
                       </div>
                     )}
                   </>
@@ -2316,14 +2187,7 @@ export default function App() {
           />
         )}
 
-        <SpotlightTour
-          isOpen={isTourOpen}
-          isAnalyzing={isAnalyzing}
-          hasActiveBrief={Boolean(activeBrief)}
-          onClose={handleCloseTour}
-          onPrepareStep={handlePrepareTourStep}
-          onLoadMultiDocDemo={handleLoadMultiDocDemoForTour}
-        />
+        <SpotlightTour isOpen={isTourOpen} onClose={handleCloseTour} />
 
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </div>
