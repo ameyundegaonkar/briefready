@@ -27,11 +27,15 @@ function writeLocalSignOffState(state: SignOffSyncState): void {
 export async function fetchSignOffState(
   briefId: string
 ): Promise<{ state: SignOffSyncState | null; storage: "kv" | "memory" | "local" }> {
-  const local = readLocalSignOffState(briefId);
+  const cleanId = typeof briefId === "string" ? briefId.trim() : "";
+  if (!cleanId) {
+    return { state: null, storage: "local" };
+  }
+  const local = readLocalSignOffState(cleanId);
 
   try {
     const res = await fetch(
-      `/api/signoff?briefId=${encodeURIComponent(briefId)}`,
+      `/api/signoff?briefId=${encodeURIComponent(cleanId)}`,
       { method: "GET" }
     );
 
@@ -68,8 +72,10 @@ export async function fetchSignOffState(
 export async function saveSignOffState(
   state: SignOffSyncState
 ): Promise<{ state: SignOffSyncState; storage: "kv" | "memory" | "local" }> {
+  const cleanId = typeof state.briefId === "string" ? state.briefId.trim() : "";
   const record: SignOffSyncState = {
     ...state,
+    briefId: cleanId || "briefready-default",
     updatedAt: new Date().toISOString(),
   };
 

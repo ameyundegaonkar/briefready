@@ -179,6 +179,27 @@ function createSourceId(prefix = "src"): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function deduplicateSourceLabel(
+  existingLabels: Set<string>,
+  rawLabel: string
+): string {
+  if (!existingLabels.has(rawLabel)) {
+    existingLabels.add(rawLabel);
+    return rawLabel;
+  }
+  const dotIdx = rawLabel.lastIndexOf(".");
+  const stem = dotIdx > 0 ? rawLabel.slice(0, dotIdx) : rawLabel;
+  const ext = dotIdx > 0 ? rawLabel.slice(dotIdx) : "";
+  let counter = 2;
+  let candidate = `${stem} (${counter})${ext}`;
+  while (existingLabels.has(candidate)) {
+    counter++;
+    candidate = `${stem} (${counter})${ext}`;
+  }
+  existingLabels.add(candidate);
+  return candidate;
+}
+
 export function InputPane({
   rawText,
   replyText,
@@ -308,10 +329,19 @@ export function InputPane({
         rawText.trim().length === 0
       ) {
         const parsed = await parseBriefFile(files[0]);
-        onChangeRawText(parsed.text);
+        const safeText =
+          parsed.text.length > MAX_BRIEF_CHARS * 4
+            ? parsed.text.slice(0, MAX_BRIEF_CHARS)
+            : parsed.text;
+        onChangeRawText(safeText);
         onChangeViewMode("edit");
         setUploadedFileName(parsed.fileName);
-        onNotify(`Loaded ${parsed.fileName} (${parsed.fileType.toUpperCase()})`);
+        onNotify(
+          safeText.length < parsed.text.length
+            ? `Loaded first ${MAX_BRIEF_CHARS.toLocaleString()} chars of ${parsed.fileName} (${parsed.fileType.toUpperCase()})`
+            : `Loaded ${parsed.fileName} (${parsed.fileType.toUpperCase()})`,
+          safeText.length < parsed.text.length ? "info" : "success"
+        );
         return;
       }
 
@@ -344,18 +374,41 @@ export function InputPane({
         });
       }
 
+      const existingLabels = new Set(nextQueue.map((s) => s.label));
+      const existingSignatures = new Set(
+        nextQueue.map((s) => `${s.label}::${s.text.trim()}`)
+      );
+
       let lastAddedId: string | null = null;
+      let addedCount = 0;
+      let skippedDuplicates = 0;
+
       for (const item of parsed) {
+        const sig = `${item.fileName}::${item.text.trim()}`;
+        if (existingSignatures.has(sig)) {
+          skippedDuplicates++;
+          continue;
+        }
+        existingSignatures.add(sig);
+        const safeLabel = deduplicateSourceLabel(existingLabels, item.fileName);
         const id = createSourceId("src");
         nextQueue.push({
           sourceId: id,
-          label: item.fileName,
+          label: safeLabel,
           sourceType: item.inferredSourceType,
           orderIndex: nextQueue.length,
           createdAt: new Date().toISOString(),
           text: item.text,
         });
         lastAddedId = id;
+        addedCount++;
+      }
+
+      if (addedCount === 0) {
+        if (skippedDuplicates > 0) {
+          onNotify("Skipped duplicate file already in queue", "info");
+        }
+        return;
       }
 
       onChangeSources(nextQueue);
@@ -365,9 +418,11 @@ export function InputPane({
       setUploadedFileName(null);
       onChangeViewMode("edit");
       onNotify(
-        `Added ${parsed.length} ${
-          parsed.length === 1 ? "source" : "sources"
-        } to discovery queue`
+        skippedDuplicates > 0
+          ? `Added ${addedCount} ${addedCount === 1 ? "source" : "sources"} (${skippedDuplicates} duplicate skipped)`
+          : `Added ${addedCount} ${
+              addedCount === 1 ? "source" : "sources"
+            } to discovery queue`
       );
     } catch (err) {
       const msg =
@@ -1368,12 +1423,12 @@ export function InputPane({
               .txt · .eml · .pdf
             </span>
 
-            {isOverLimit && !isMultiSourceQueue && (
+            {isOverLimit && (
               <button
                 type="button"
                 disabled={isAnalyzing}
                 onClick={onTrimToLimit}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-[#FFF1F2] px-2 py-0.5 text-[11px] font-medium text-[#E11D48] hover:bg-rose-100/70"
+                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-[#FFF1F2] px-2 py-0.5 text-[11px] font-medium text-[#E11D48] hover:bg-rose-100/70 disabled:opacity-45"
               >
                 <Scissors className="h-3 w-3" />
                 Trim to limit

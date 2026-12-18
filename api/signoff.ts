@@ -99,11 +99,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "GET") {
       const rawId = req.query?.briefId;
       const briefId =
-        typeof rawId === "string" ? rawId.trim() : Array.isArray(rawId) ? rawId[0]?.trim() : "";
+        typeof rawId === "string"
+          ? rawId.trim()
+          : Array.isArray(rawId)
+            ? rawId[0]?.trim()
+            : "";
 
-      if (!briefId) {
+      if (!briefId || briefId.length > 160) {
         return res.status(400).json({
-          error: "Query parameter 'briefId' is required.",
+          error: "Valid query parameter 'briefId' is required.",
         });
       }
 

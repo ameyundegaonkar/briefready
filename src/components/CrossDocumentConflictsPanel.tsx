@@ -208,7 +208,7 @@ export function CrossDocumentConflictsPanel({
                       <button
                         type="button"
                         onClick={() => onResolveConflict(conflict.id, choice)}
-                        className={`ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-all duration-150 ${
+                        className={`ml-auto inline-flex min-h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/25 ${
                           isAccepted
                             ? "bg-emerald-600 text-white"
                             : "border border-[#DCE1E7] bg-white text-[#0F172A] hover:border-[#0F172A] hover:bg-[#0F172A] hover:text-white"

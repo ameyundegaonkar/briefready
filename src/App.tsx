@@ -354,6 +354,10 @@ export default function App() {
             state?.approved ? "success" : "info"
           );
         }
+      } catch {
+        if (manual) {
+          addToast("Unable to reach sign-off sync — using local status", "info");
+        }
       } finally {
         if (manual) setIsRefreshingSignOff(false);
       }
@@ -450,6 +454,8 @@ export default function App() {
   };
 
   const handleReset = () => {
+    isAnalyzingLockRef.current = false;
+    setIsAnalyzing(false);
     setUserCleared(true);
     setRawText("");
     setSources([]);
@@ -457,21 +463,38 @@ export default function App() {
     setV1Brief(null);
     setV2Brief(null);
     setBriefDelta(null);
+    setSignOffState(null);
     setActiveBriefView("v1");
     setActiveSourceOrigin("initial");
     setActiveSpan(null);
     setFocusedCardId(null);
     setActiveFilter("all");
+    setShowAllRisks(false);
+    setExpandedRiskId(null);
+    setShowModelDiagnostics(false);
     setViewMode("edit");
+    setMobilePane("input");
     setError(null);
     setReplyError(null);
     setPreflightNotice(null);
     setIsExportOpen(false);
+    setIsExecutionExportOpen(false);
     setIsReplyModalOpen(false);
+    setIsTourOpen(false);
     addToast("Workspace cleared", "info");
   };
 
   const handleChangeRawText = (value: string) => {
+    const MAX_SAFE_TEXTAREA_CHARS = 30_000;
+    if (value.length > MAX_SAFE_TEXTAREA_CHARS) {
+      setRawText(value.slice(0, MAX_SAFE_TEXTAREA_CHARS));
+      setUserCleared(false);
+      setPreflightNotice(
+        `Very large input truncated cleanly to ${MAX_SAFE_TEXTAREA_CHARS.toLocaleString()} characters. Click "Trim to limit" to narrow to ${MAX_BRIEF_CHARS.toLocaleString()} characters before analyzing.`
+      );
+      if (error) setError(null);
+      return;
+    }
     setRawText(value);
     if (value.trim().length > 0) {
       setUserCleared(false);
@@ -487,10 +510,19 @@ export default function App() {
         addToast("Clipboard is empty", "info");
         return;
       }
+      const normalized = text.replace(/\r\n?/g, "\n");
+      const MAX_SAFE_TEXTAREA_CHARS = 30_000;
       setUserCleared(false);
-      setRawText(text.replace(/\r\n?/g, "\n"));
+      if (normalized.length > MAX_SAFE_TEXTAREA_CHARS) {
+        setRawText(normalized.slice(0, MAX_SAFE_TEXTAREA_CHARS));
+        setPreflightNotice(
+          `Very large clipboard paste truncated cleanly to ${MAX_SAFE_TEXTAREA_CHARS.toLocaleString()} characters. Click "Trim to limit" to narrow to ${MAX_BRIEF_CHARS.toLocaleString()} characters.`
+        );
+      } else {
+        setRawText(normalized);
+        setPreflightNotice(null);
+      }
       setError(null);
-      setPreflightNotice(null);
       addToast("Pasted from clipboard");
     } catch {
       addToast("Clipboard access denied — use Cmd/Ctrl+V", "error");
@@ -516,6 +548,28 @@ export default function App() {
   };
 
   const handleTrimToLimit = () => {
+    if (sources.length > 0) {
+      let remaining = 30_000;
+      const trimmedSources = sources
+        .map((src) => {
+          if (remaining <= 0) return { ...src, text: "" };
+          if (src.text.length <= remaining) {
+            remaining -= src.text.length;
+            return src;
+          }
+          const clipped = src.text.slice(0, remaining);
+          remaining = 0;
+          return { ...src, text: clipped };
+        })
+        .filter((src) => src.text.trim().length > 0);
+      setSources(trimmedSources);
+      setRawText(trimmedSources.map((s) => s.text).join("\n\n"));
+      setError(null);
+      setPreflightNotice(null);
+      addToast("Trimmed multi-source queue to 30,000 characters", "info");
+      return;
+    }
+
     setRawText((prev) => prev.slice(0, MAX_BRIEF_CHARS));
     setError(null);
     setPreflightNotice(null);
@@ -1654,7 +1708,21 @@ export default function App() {
               onChangeRawText={handleChangeRawText}
               onChangeSources={(nextSources) => {
                 setSources(nextSources);
-                if (nextSources.length > 0) setUserCleared(false);
+                setActiveSpan(null);
+                setFocusedCardId(null);
+                if (nextSources.length > 0) {
+                  setUserCleared(false);
+                } else {
+                  setActiveSourceId(null);
+                  if (v1Brief?.sources && v1Brief.sources.length > 0) {
+                    setV1Brief(null);
+                    setV2Brief(null);
+                    setBriefDelta(null);
+                    setActiveBriefView("v1");
+                    setShowModelDiagnostics(false);
+                    setViewMode("edit");
+                  }
+                }
                 setError(null);
                 setPreflightNotice(null);
               }}

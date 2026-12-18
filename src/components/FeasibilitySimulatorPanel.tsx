@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Calculator,
@@ -84,6 +84,14 @@ export function FeasibilitySimulatorPanel({
     simulation.status === "On Track" &&
     simulation.phase2LikelyDays > 0 &&
     (baselineSimulation.status !== "On Track" || flippedToOnTrackFromRisky);
+
+  const [targetDaysDraft, setTargetDaysDraft] = useState<string>(
+    String(simulation.timeline.grossWorkingDays)
+  );
+
+  useEffect(() => {
+    setTargetDaysDraft(String(simulation.timeline.grossWorkingDays));
+  }, [simulation.timeline.grossWorkingDays]);
 
   const profileMultiplier =
     PROFILE_MULTIPLIER[simulation.projectType] ?? 1.0;
@@ -182,24 +190,27 @@ export function FeasibilitySimulatorPanel({
           };
 
   const StatusIcon = statusConfig.icon;
-  const clampedBarPercent = Math.min(100, Math.max(0, simulation.utilizationPercent));
+  const safeUtil = Number.isFinite(simulation.utilizationPercent)
+    ? simulation.utilizationPercent
+    : 0;
+  const clampedBarPercent = Math.min(100, Math.max(0, safeUtil));
 
   return (
     <div data-tour="simulator-panel" className="space-y-4">
       {/* Feasibility Summary & Timeline Gauge Card */}
       <section
         data-tour="simulator-meter"
-        className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors duration-200"
+        className="rounded-xl border border-[#DCE1E7] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors duration-200 ease-out sm:p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <Gauge className="h-4 w-4 text-[#0F172A]" />
+              <Gauge className="h-4 w-4 shrink-0 text-[#0F172A]" />
               <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
                 Scope-to-Timeline Feasibility &amp; MVP Simulator
               </h2>
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors duration-300 ${statusConfig.badge}`}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors duration-200 ease-out ${statusConfig.badge}`}
               >
                 <StatusIcon className={`h-3 w-3 ${statusConfig.iconColor}`} />
                 {simulation.status}
@@ -216,7 +227,7 @@ export function FeasibilitySimulatorPanel({
               <button
                 type="button"
                 onClick={handleResetSimulator}
-                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#334155] hover:bg-[#F4F6F9] hover:text-[#0F172A]"
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:bg-[#F4F6F9] hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/25"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset Toggles
@@ -226,7 +237,7 @@ export function FeasibilitySimulatorPanel({
             <button
               type="button"
               onClick={() => setShowEmailPreview((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-[11px] font-medium text-[#0F172A] hover:bg-[#F4F6F9]"
+              className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-3 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/25"
             >
               {showEmailPreview ? (
                 <>
@@ -244,7 +255,7 @@ export function FeasibilitySimulatorPanel({
             <button
               type="button"
               onClick={() => void handleCopyProposal()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F172A]/30"
             >
               {copiedProposal ? (
                 <>
@@ -263,7 +274,7 @@ export function FeasibilitySimulatorPanel({
 
         {/* Feasibility Meter Bar */}
         <div
-          className={`mt-4 rounded-xl border p-4 transition-colors duration-300 ${statusConfig.banner}`}
+          className={`mt-4 rounded-xl border p-4 transition-colors duration-200 ease-out ${statusConfig.banner}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -315,7 +326,7 @@ export function FeasibilitySimulatorPanel({
                     <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
                       1. Base Profile
                     </span>
-                    <span className="font-mono text-[11px] font-semibold text-[#0F172A]">
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[#0F172A]">
                       {simulation.projectType} (×{profileMultiplier})
                     </span>
                   </div>
@@ -323,11 +334,11 @@ export function FeasibilitySimulatorPanel({
                     <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
                       2. S / M / L Day Ranges
                     </span>
-                    <span className="font-mono text-[10px] text-[#0F172A]">
+                    <span className="font-mono text-[10px] tabular-nums text-[#0F172A]">
                       S:{bandS.minDays}–{bandS.maxDays}d · M:{bandM.minDays}–
                       {bandM.maxDays}d · L:{bandL.minDays}–{bandL.maxDays}d
                     </span>
-                    <span className="block font-mono text-[9.5px] text-[#64748B]">
+                    <span className="block font-mono text-[9.5px] tabular-nums text-[#64748B]">
                       (base {SIZE_BANDS.S.min}–{SIZE_BANDS.S.max} /{" "}
                       {SIZE_BANDS.M.min}–{SIZE_BANDS.M.max} /{" "}
                       {SIZE_BANDS.L.min}–{SIZE_BANDS.L.max}d)
@@ -337,7 +348,7 @@ export function FeasibilitySimulatorPanel({
                     <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
                       3. Net Capacity Budget
                     </span>
-                    <span className="font-mono text-[11px] font-semibold text-[#0F172A]">
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[#0F172A]">
                       {simulation.timeline.grossWorkingDays}d −{" "}
                       {simulation.timeline.bufferDays}d QA ={" "}
                       {simulation.timeline.netBuildDays}d net
@@ -351,7 +362,7 @@ export function FeasibilitySimulatorPanel({
           <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-white/90 ring-1 ring-[#DCE1E7]">
             <div
               style={{ width: `${clampedBarPercent}%` }}
-              className={`h-full rounded-full transition-all duration-300 ${statusConfig.bar}`}
+              className={`h-full rounded-full transition-[width,background-color] duration-200 ease-out ${statusConfig.bar}`}
             />
           </div>
 
@@ -370,35 +381,50 @@ export function FeasibilitySimulatorPanel({
             </div>
           )}
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#334155]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <CalendarClock className="h-3.5 w-3.5 text-[#334155]" />
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-[#334155]">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[#334155]" />
               <span>
                 Target window:{" "}
-                <strong className="font-mono font-semibold text-[#0F172A]">
+                <strong className="font-mono font-semibold tabular-nums text-[#0F172A]">
                   {windowLabel}
                 </strong>{" "}
-                ({simulation.timeline.netBuildDays} net build +{" "}
-                {simulation.timeline.bufferDays} QA/release buffer)
+                <span className="font-mono tabular-nums">
+                  ({simulation.timeline.netBuildDays} net build +{" "}
+                  {simulation.timeline.bufferDays} QA/release buffer)
+                </span>
               </span>
               <span className="text-[#64748B]">·</span>
-              <span className="max-w-[260px] truncate italic text-[#64748B]">
+              <span className="max-w-full truncate italic text-[#64748B] sm:max-w-[260px]">
                 {simulation.timeline.sourceLabel}
               </span>
             </div>
 
-            <label className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A]">
+            <label className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A] focus-within:border-[#0F172A] focus-within:ring-2 focus-within:ring-[#0F172A]/15">
               <span>Target days:</span>
               <input
                 type="number"
-                min={3}
+                min={1}
                 max={180}
                 aria-label="Target working days override"
-                value={simulation.timeline.grossWorkingDays}
+                value={targetDaysDraft}
                 onChange={(e) => {
-                  const val = Number.parseInt(e.target.value, 10);
-                  if (Number.isFinite(val) && val >= 3 && val <= 180) {
-                    handleChangeTargetDays(val);
+                  const raw = e.target.value;
+                  setTargetDaysDraft(raw);
+                  const val = Number.parseInt(raw, 10);
+                  if (Number.isFinite(val)) {
+                    const clamped = Math.min(180, Math.max(1, val));
+                    handleChangeTargetDays(clamped);
+                  }
+                }}
+                onBlur={() => {
+                  const val = Number.parseInt(targetDaysDraft, 10);
+                  const clamped = Number.isFinite(val)
+                    ? Math.min(180, Math.max(1, val))
+                    : 1;
+                  setTargetDaysDraft(String(clamped));
+                  if (clamped !== simulation.timeline.grossWorkingDays) {
+                    handleChangeTargetDays(clamped);
                   }
                 }}
                 className="w-12 bg-transparent text-right font-mono font-semibold tabular-nums text-[#0F172A] focus:outline-none"
