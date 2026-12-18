@@ -1506,7 +1506,31 @@ export default function App() {
     } catch {
       // Ignore storage errors cleanly.
     }
-  }, []);
+
+    if (v1Brief || v2Brief) {
+      setActiveBriefView("v1");
+      setActiveFilter("all");
+      setMobilePane("brief");
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.documentElement.scrollTo({ top: 0, behavior: "smooth" });
+    document
+      .querySelectorAll<HTMLElement>(
+        "[data-tour='source-grounding'], .overflow-y-auto"
+      )
+      .forEach((node) => {
+        node.scrollTo({ top: 0, behavior: "smooth" });
+      });
+
+    window.setTimeout(() => {
+      const topTarget =
+        document.querySelector<HTMLElement>(
+          "[data-tour='header-actions'] button, [data-tour='round3-demo'], [data-tour='samples'] button"
+        ) ?? document.querySelector<HTMLElement>("header button");
+      topTarget?.focus({ preventScroll: true });
+    }, 120);
+  }, [v1Brief, v2Brief]);
 
   const handleLoadMultiDocDemoForTour = useCallback(() => {
     const clonedSources: DiscoverySource[] = MULTI_DOC_CONFLICT_PRESET.sources.map(
