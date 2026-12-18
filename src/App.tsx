@@ -1483,24 +1483,27 @@ export default function App() {
       setActiveFilter("all");
       setViewMode("grounding");
       setMobilePane("brief");
-      addToast("Loaded 3-source conflict demo brief (~0ms)");
     }
-  }, [addToast]);
+  }, []);
 
   const handlePrepareTourStep = useCallback(
     (stepIdx: number) => {
-      if (!activeBrief) {
-        if (stepIdx === 0) {
-          setMobilePane("input");
-        }
-        return;
-      }
-
       if (stepIdx === 0) {
         setMobilePane("input");
         return;
       }
+
+      if (!activeBrief) {
+        handleLoadMultiDocDemoForTour();
+      } else if (
+        (stepIdx === 1 || stepIdx === 2) &&
+        !(activeBrief.sources && activeBrief.sources.length >= 2)
+      ) {
+        handleLoadMultiDocDemoForTour();
+      }
+
       if (stepIdx === 1) {
+        setActiveBriefView("v1");
         setViewMode("grounding");
         setActiveSourceOrigin("initial");
         setMobilePane("input");
@@ -1527,7 +1530,7 @@ export default function App() {
         setMobilePane("brief");
       }
     },
-    [activeBrief]
+    [activeBrief, handleLoadMultiDocDemoForTour]
   );
 
   const handleEmptyStatePrimaryAction = () => {
@@ -2145,16 +2148,42 @@ export default function App() {
                       />
                     )}
 
-                    {isExecutionReady && (
+                    {(isExecutionReady || isTourOpen) && (
                       <div
                         id="scope-creep-shield"
                         data-tour="scope-shield"
                       >
-                        <ScopeCreepShieldPanel
-                          baselineBrief={v1Brief ?? activeBrief}
-                          signOffState={signOffState}
-                          onNotify={addToast}
-                        />
+                        {isExecutionReady ? (
+                          <ScopeCreepShieldPanel
+                            baselineBrief={v1Brief ?? activeBrief}
+                            signOffState={signOffState}
+                            onNotify={addToast}
+                          />
+                        ) : (
+                          <section
+                            aria-label="Mid-Sprint Scope-Creep Shield Preview"
+                            className="rounded-xl border border-dashed border-[#CBD5E1] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <Lock className="h-4 w-4 text-[#475569]" />
+                                <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+                                  Mid-Sprint Scope-Creep Shield
+                                </h3>
+                                <span className="rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 text-[10px] font-medium text-[#475569]">
+                                  Unlocks on Approval / Scope Confirmation
+                                </span>
+                              </div>
+                            </div>
+                            <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
+                              Once scope is confirmed or client-approved, paste
+                              mid-project client add-on requests here to detect
+                              out-of-scope additions against your locked v1
+                              baseline and generate a Phase 2 Change Request
+                              reply.
+                            </p>
+                          </section>
+                        )}
                       </div>
                     )}
                   </>

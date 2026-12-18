@@ -10,60 +10,60 @@ import {
 
 interface TourStep {
   target: string;
-  fallbackTarget?: string;
+  fallbackTargets?: readonly string[];
   title: string;
   description: string;
 }
 
 const TOUR_STEPS: readonly TourStep[] = [
   {
-    target: "samples",
-    fallbackTarget: "dropzone",
-    title: "Single or Multi-Source Discovery",
+    target: "round3-demo",
+    fallbackTargets: ["multi-doc-sample", "samples"],
+    title: "Welcome & 1-Click Demo",
     description:
-      "Pick any of the 5 single-document samples, upload multiple .txt, .eml, or .pdf files at once, or click Load Multi-Doc Conflict Sample to test email + transcript + PDF spec reconciliation.",
+      "Click Try Full Round 3 Demo → (or Load Multi-Doc Conflict Sample if a brief is already open) to load 3 conflicting client files and run the entire verification workflow in one click.",
   },
   {
     target: "source-grounding",
-    fallbackTarget: "dropzone",
+    fallbackTargets: ["dropzone", "samples"],
     title: "Exact Quote Provenance",
     description:
-      "Every confirmed requirement, deliverable, assumption, and open question links directly to exact character offsets (chars X–Y) inside its color-coded source document ([Email], [Transcript], or [PDF Spec]).",
+      "Every confirmed detail, deliverable, assumption, and open question links directly to color-coded source quotes (chars X–Y) inside your [Email], [Transcript], and [PDF Spec] files.",
   },
   {
     target: "conflicts-panel",
-    fallbackTarget: "workspace",
+    fallbackTargets: ["workspace"],
     title: "Cross-Document Conflict Resolver",
     description:
-      "When discovery sources contradict on deadlines, budgets, payment gateways, or onboarding scope, BriefReady surfaces them at the top so you can click Accept Source A or Accept Source B before kickoff.",
+      "Flags contradictions across your discovery files on deadlines, budgets, payment gateways, or onboarding so you can click Accept Source A or Accept Source B before kickoff.",
   },
   {
-    target: "simulator-panel",
-    fallbackTarget: "simulator-tab",
+    target: "simulator-meter",
+    fallbackTargets: ["simulator-panel", "simulator-tab", "workspace"],
     title: "Feasibility & MVP Simulator",
     description:
-      "Toggle deliverables between Phase 1 (MVP) and Phase 2 (Defer), adjust S/M/L sizing with instant 0ms capacity math, and copy a data-backed Trade-Off Proposal email in one click.",
+      "Toggle deliverables between Phase 1 (MVP) and Phase 2 (Defer), adjust S/M/L sizing with instant 0ms math, expand 'How is this calculated?', and copy a Trade-Off Proposal email.",
   },
   {
-    target: "signoff-status",
-    fallbackTarget: "header-actions",
+    target: "signoff-sync-group",
+    fallbackTargets: ["signoff-status", "header-actions"],
     title: "Live Client Sign-Off Sync",
     description:
-      "Share a read-only #signoff= Approval Link, monitor real-time client approval status (persisted via Upstash Redis / KV) right on this live badge, or click Refresh Status anytime.",
+      "Share a read-only #signoff= approval link via Copy Approval Link, monitor live Client Sign-Off status (persisted via Upstash Redis), or click Refresh Status anytime.",
   },
   {
     target: "execution-export",
-    fallbackTarget: "header-actions",
+    fallbackTargets: ["header-actions", "workspace"],
     title: "Execution Handoff Export",
     description:
-      "Once scope is confirmed or client-approved, download an RFC-4180 Linear / Jira CSV or create real GitHub Issues (CLI script or REST API) complete with exact quote provenance.",
+      "Unlocks once scope is confirmed or client approves — exports RFC-4180 Linear/Jira CSV and ready-to-run GitHub Issues (CLI script or REST API) with exact quote provenance.",
   },
   {
     target: "scope-shield",
-    fallbackTarget: "workspace",
+    fallbackTargets: ["workspace"],
     title: "Mid-Sprint Scope-Creep Shield",
     description:
-      "Paste any mid-project client add-on request to compare it against your locked v1 baseline, estimate extra dev-days, and generate a polite Phase 2 Change Request reply.",
+      "Paste any mid-project client add-on request to compare against your locked v1 baseline, estimate extra dev-days, and generate a polite Phase 2 Change Request reply.",
   },
 ] as const;
 
@@ -102,26 +102,34 @@ export function SpotlightTour({
 
   const currentStep = TOUR_STEPS[stepIndex];
 
+  const findVisibleTarget = useCallback((): {
+    el: HTMLElement | null;
+    isFallback: boolean;
+  } => {
+    const candidates = [
+      currentStep.target,
+      ...(currentStep.fallbackTargets ?? []),
+      "workspace",
+    ];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = document.querySelector<HTMLElement>(
+        `[data-tour="${candidates[i]}"]`
+      );
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          return { el, isFallback: i > 0 };
+        }
+      }
+    }
+    return { el: null, isFallback: false };
+  }, [currentStep.target, currentStep.fallbackTargets]);
+
   const updateGeometry = useCallback(() => {
     if (!isOpen) return;
 
-    const primaryEl = document.querySelector<HTMLElement>(
-      `[data-tour="${currentStep.target}"]`
-    );
-    const fallbackEl = currentStep.fallbackTarget
-      ? document.querySelector<HTMLElement>(
-          `[data-tour="${currentStep.fallbackTarget}"]`
-        )
-      : null;
-
-    const el =
-      primaryEl && primaryEl.getBoundingClientRect().width > 0
-        ? primaryEl
-        : fallbackEl && fallbackEl.getBoundingClientRect().width > 0
-          ? fallbackEl
-          : null;
-
-    setUsingFallbackTarget(el !== null && el !== primaryEl);
+    const { el, isFallback } = findVisibleTarget();
+    setUsingFallbackTarget(isFallback);
 
     if (!el) {
       setSpotlight(null);
@@ -143,7 +151,10 @@ export function SpotlightTour({
       window.innerWidth - leftSpot - 4,
       rect.width + pad * 2
     );
-    const heightSpot = rect.height + pad * 2;
+    const heightSpot = Math.min(
+      rect.height + pad * 2,
+      Math.max(96, window.innerHeight - topSpot - 16)
+    );
 
     setSpotlight({
       top: topSpot,
@@ -204,7 +215,7 @@ export function SpotlightTour({
     );
 
     setPopoverPos({ top: popTop, left: popLeft, width: cardWidth });
-  }, [isOpen, currentStep.target, currentStep.fallbackTarget]);
+  }, [isOpen, findVisibleTarget]);
 
   useEffect(() => {
     if (isOpen) {
@@ -220,44 +231,31 @@ export function SpotlightTour({
   useLayoutEffect(() => {
     if (!isOpen) return;
 
-    const findVisibleEl = () => {
-      const p = document.querySelector<HTMLElement>(
-        `[data-tour="${currentStep.target}"]`
-      );
-      if (p && p.getBoundingClientRect().width > 0) return p;
-      if (currentStep.fallbackTarget) {
-        const f = document.querySelector<HTMLElement>(
-          `[data-tour="${currentStep.fallbackTarget}"]`
-        );
-        if (f && f.getBoundingClientRect().width > 0) return f;
-      }
-      return null;
-    };
+    let rafId = 0;
+    const settleTimer = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(() => {
+        const { el } = findVisibleTarget();
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        updateGeometry();
+      });
+    }, 150);
 
-    const el = findVisibleEl();
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-
-    updateGeometry();
-    const raf = window.requestAnimationFrame(updateGeometry);
-    const delayTimer = window.setTimeout(() => {
-      const delayedEl = findVisibleEl();
-      if (delayedEl) {
-        delayedEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
+    const postScrollTimer = window.setTimeout(() => {
       updateGeometry();
-    }, 90);
+    }, 360);
 
     window.addEventListener("resize", updateGeometry);
     window.addEventListener("scroll", updateGeometry, true);
     return () => {
-      window.cancelAnimationFrame(raf);
-      window.clearTimeout(delayTimer);
+      window.clearTimeout(settleTimer);
+      window.clearTimeout(postScrollTimer);
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", updateGeometry);
       window.removeEventListener("scroll", updateGeometry, true);
     };
-  }, [isOpen, stepIndex, hasActiveBrief, currentStep, updateGeometry]);
+  }, [isOpen, stepIndex, hasActiveBrief, findVisibleTarget, updateGeometry]);
 
   useEffect(() => {
     if (!isOpen) return;

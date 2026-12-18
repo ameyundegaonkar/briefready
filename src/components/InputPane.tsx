@@ -652,29 +652,36 @@ export function InputPane({
       {/* Card Header + Sample Scenarios + File Dropzone */}
       <div className="space-y-3 border-b border-[#DCE1E7] px-4 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight text-[#0F172A]">
-              {isMultiSourceQueue
-                ? "Discovery Sources"
-                : "Client Message or Notes"}
-            </h2>
-            {isMultiSourceQueue ? (
-              <span className="shrink-0 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0F172A]">
-                {sources.length} queued
-              </span>
-            ) : (
-              uploadedFileName && (
-                <span className="max-w-[140px] truncate rounded border border-[#DCE1E7] bg-[#F4F6F9] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#334155]">
-                  {uploadedFileName}
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight text-[#0F172A]">
+                {isMultiSourceQueue
+                  ? "Discovery Sources"
+                  : "Client Message or Notes"}
+              </h2>
+              {isMultiSourceQueue ? (
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0F172A]">
+                  {sources.length} queued
                 </span>
-              )
-            )}
+              ) : (
+                uploadedFileName && (
+                  <span className="max-w-[140px] truncate rounded border border-[#DCE1E7] bg-[#F4F6F9] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#334155]">
+                    {uploadedFileName}
+                  </span>
+                )
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#64748B]">
+              Upload or paste emails, transcripts, and specs to extract
+              requirements.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {!isMultiSourceQueue && (
               <button
                 type="button"
+                data-tour="multi-doc-sample"
                 disabled={isAnalyzing || isParsingFile}
                 onClick={onPasteFromClipboard}
                 title="Paste raw client text from clipboard"
@@ -796,6 +803,7 @@ export function InputPane({
 
               <button
                 type="button"
+                data-tour="multi-doc-sample"
                 disabled={isAnalyzing || isParsingFile}
                 onClick={() => {
                   if (isAnalyzing || isParsingFile) return;
@@ -855,6 +863,7 @@ export function InputPane({
               />
               <button
                 type="button"
+                data-tour="multi-doc-sample"
                 disabled={isAnalyzing || isParsingFile}
                 onClick={() => fileInputRef.current?.click()}
                 title="Browse one or multiple .txt, .eml, or .pdf files"

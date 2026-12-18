@@ -276,165 +276,179 @@ export function OutputToolbar({
         </div>
       </div>
 
-      {/* Row 2: Output Actions + Compact Sign-Off Status & Execution Handoff */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEF2] pt-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            disabled={isAnalyzing}
-            onClick={onOpenReplyModal}
-            title="Paste a client's reply to update your brief"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
-          >
-            <GitCompareArrows className="h-3.5 w-3.5 text-[#334155]" />
-            <span>Add Client Reply</span>
-          </button>
+      {/* Row 2: Client Sign-Off & Execution Actions */}
+      <div className="mt-2.5 border-t border-[#ECEEF2] pt-2">
+        <p className="mb-2 text-[11px] text-[#64748B]">
+          <strong className="font-semibold text-[#334155]">
+            Client Sign-Off &amp; Execution:
+          </strong>{" "}
+          Share an approval link, sync sign-off status, and export tasks.
+        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={onOpenReplyModal}
+              title="Paste a client's reply to update your brief"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+            >
+              <GitCompareArrows className="h-3.5 w-3.5 text-[#334155]" />
+              <span>Add Client Reply</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={isAnalyzing}
-            onClick={onOpenSignOff}
-            title="Preview the read-only client approval page in a new tab"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
-          >
-            <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Preview Approval Page</span>
-          </button>
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={onOpenSignOff}
+              title="Preview the read-only client approval page in a new tab"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Preview Approval Page</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={isAnalyzing}
-            onClick={() => void handleCopyLink()}
-            title="Copy shareable client approval link"
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-45 ${
-              nextStepStage === "approval-or-simulator"
-                ? "border-indigo-300 bg-indigo-50/75 text-indigo-900 ring-2 ring-indigo-500/15 hover:bg-indigo-100/70"
-                : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
-            }`}
-          >
-            {copiedLink ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>Link Copied</span>
-              </>
-            ) : (
-              <>
-                <Link2 className="h-3.5 w-3.5 text-[#334155]" />
-                <span>Copy Approval Link</span>
-              </>
-            )}
-          </button>
-
-          {/* Merged Compact Client Sign-Off Status + Refresh */}
-          <div
-            data-tour="signoff-status"
-            className="inline-flex items-center gap-1"
-          >
-            {signOffState?.approved ? (
-              <span
-                title={
-                  signOffState.approvedAt
-                    ? `Approved on ${new Date(signOffState.approvedAt).toLocaleString()}`
-                    : "Approved by client"
-                }
-                className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
-              >
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                <span>Approved by {signOffState.approvedBy}</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-medium text-[#334155]">
-                <Lock className="h-3 w-3 text-[#64748B]" />
-                <span>Client Sign-Off: Pending</span>
-              </span>
-            )}
-            {onRefreshSignOff && (
+            {/* Grouped Copy Approval Link + Live Client Sign-Off Sync Badge */}
+            <div
+              data-tour="signoff-sync-group"
+              className="inline-flex flex-wrap items-center gap-1.5"
+            >
               <button
                 type="button"
-                disabled={isRefreshingSignOff}
-                onClick={onRefreshSignOff}
-                title="Refresh live client sign-off status from /api/signoff"
-                aria-label="Refresh Status"
-                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:bg-[#F4F6F9] hover:text-[#0F172A] disabled:opacity-50"
+                disabled={isAnalyzing}
+                onClick={() => void handleCopyLink()}
+                title="Copy shareable client approval link"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all disabled:opacity-45 ${
+                  nextStepStage === "approval-or-simulator"
+                    ? "border-indigo-300 bg-indigo-50/75 text-indigo-900 ring-2 ring-indigo-500/15 hover:bg-indigo-100/70"
+                    : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
+                }`}
               >
-                <RefreshCw
-                  className={`h-3 w-3 ${
-                    isRefreshingSignOff ? "animate-spin" : ""
-                  }`}
-                />
-                <span className="hidden sm:inline">Refresh Status</span>
+                {copiedLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5 text-[#334155]" />
+                    <span>Copy Approval Link</span>
+                  </>
+                )}
               </button>
-            )}
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Compact Execution Handoff Controls */}
-          <div
-            data-tour="execution-export"
-            className="inline-flex flex-wrap items-center gap-1.5"
-          >
-            {isExecutionReady ? (
-              <>
-                {onQuickDownloadCsv && (
-                  <button
-                    type="button"
-                    onClick={onQuickDownloadCsv}
-                    title="Download RFC-4180 CSV for Linear or Jira import"
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                      nextStepStage === "export-execution"
-                        ? "border-emerald-300 bg-emerald-50/90 text-emerald-900 ring-2 ring-emerald-500/20 hover:bg-emerald-100/80"
-                        : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
-                    }`}
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Linear / Jira CSV</span>
-                  </button>
-                )}
-                {onOpenExecutionExport && (
-                  <button
-                    type="button"
-                    onClick={onOpenExecutionExport}
-                    title="Export deliverables to GitHub Issues"
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                      nextStepStage === "export-execution"
-                        ? "border-emerald-300 bg-emerald-50/90 text-emerald-900 ring-2 ring-emerald-500/20 hover:bg-emerald-100/80"
-                        : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
-                    }`}
-                  >
-                    <Github className="h-3.5 w-3.5 text-[#0F172A]" />
-                    <span>GitHub Issues</span>
-                  </button>
-                )}
-                <a
-                  href="#scope-creep-shield"
-                  title="Jump to Mid-Sprint Scope-Creep Shield"
-                  className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100/70"
-                >
-                  <Shield className="h-3 w-3" />
-                  <span>Scope Shield</span>
-                </a>
-              </>
-            ) : (
-              <span
-                title="Confirm open items or get client approval to unlock CSV export, GitHub Issues, and Scope Shield"
-                className="rounded-full border border-dashed border-[#DCE1E7] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#64748B]"
+              {/* Merged Compact Client Sign-Off Status + Refresh */}
+              <div
+                data-tour="signoff-status"
+                className="inline-flex items-center gap-1"
               >
-                Execution export unlocks on confirm
-              </span>
-            )}
+                {signOffState?.approved ? (
+                  <span
+                    title={
+                      signOffState.approvedAt
+                        ? `Approved on ${new Date(signOffState.approvedAt).toLocaleString()}`
+                        : "Approved by client"
+                    }
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                    <span>Approved by {signOffState.approvedBy}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-medium text-[#334155]">
+                    <Lock className="h-3 w-3 text-[#64748B]" />
+                    <span>Client Sign-Off: Pending</span>
+                  </span>
+                )}
+                {onRefreshSignOff && (
+                  <button
+                    type="button"
+                    disabled={isRefreshingSignOff}
+                    onClick={onRefreshSignOff}
+                    title="Refresh live client sign-off status from /api/signoff"
+                    aria-label="Refresh Status"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:bg-[#F4F6F9] hover:text-[#0F172A] disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${
+                        isRefreshingSignOff ? "animate-spin" : ""
+                      }`}
+                    />
+                    <span className="hidden sm:inline">Refresh Status</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
-          <button
-            type="button"
-            disabled={isAnalyzing}
-            onClick={onOpenExport}
-            title="Copy WhatsApp/Email questions or download project brief"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-45"
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span>Copy Questions / Export</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Compact Execution Handoff Controls */}
+            <div
+              data-tour="execution-export"
+              className="inline-flex flex-wrap items-center gap-1.5"
+            >
+              {isExecutionReady ? (
+                <>
+                  {onQuickDownloadCsv && (
+                    <button
+                      type="button"
+                      onClick={onQuickDownloadCsv}
+                      title="Download RFC-4180 CSV for Linear or Jira import"
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        nextStepStage === "export-execution"
+                          ? "border-emerald-300 bg-emerald-50/90 text-emerald-900 ring-2 ring-emerald-500/20 hover:bg-emerald-100/80"
+                          : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
+                      }`}
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>Linear / Jira CSV</span>
+                    </button>
+                  )}
+                  {onOpenExecutionExport && (
+                    <button
+                      type="button"
+                      onClick={onOpenExecutionExport}
+                      title="Export deliverables to GitHub Issues"
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                        nextStepStage === "export-execution"
+                          ? "border-emerald-300 bg-emerald-50/90 text-emerald-900 ring-2 ring-emerald-500/20 hover:bg-emerald-100/80"
+                          : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
+                      }`}
+                    >
+                      <Github className="h-3.5 w-3.5 text-[#0F172A]" />
+                      <span>GitHub Issues</span>
+                    </button>
+                  )}
+                  <a
+                    href="#scope-creep-shield"
+                    title="Jump to Mid-Sprint Scope-Creep Shield"
+                    className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100/70"
+                  >
+                    <Shield className="h-3 w-3" />
+                    <span>Scope Shield</span>
+                  </a>
+                </>
+              ) : (
+                <span
+                  title="Unlocks once scope is confirmed or client approves — exports Linear/Jira CSV & GitHub Issues"
+                  className="rounded-full border border-dashed border-[#DCE1E7] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#64748B]"
+                >
+                  Unlocks on confirm · CSV &amp; GitHub export
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={onOpenExport}
+              title="Copy WhatsApp/Email questions or download project brief"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-45"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Copy Questions / Export</span>
+            </button>
+          </div>
         </div>
       </div>
 

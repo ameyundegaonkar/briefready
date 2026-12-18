@@ -52,20 +52,21 @@ export function CrossDocumentConflictsPanel({
             : "border-emerald-200 bg-emerald-50/70"
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-2">
           {unresolvedCount > 0 ? (
-            <AlertOctagon className="h-4 w-4 text-rose-600" />
+            <AlertOctagon className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
           ) : (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
           )}
-          <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
-            Cross-Document Conflicts
-          </h3>
-          <span className="text-xs text-[#334155]">
-            {unresolvedCount > 0
-              ? "Choose which source governs before kickoff"
-              : "All source contradictions resolved"}
-          </span>
+          <div>
+            <h3 className="text-sm font-semibold tracking-tight text-[#0F172A]">
+              Cross-Document Conflicts
+            </h3>
+            <p className="mt-0.5 text-[11px] text-[#475569]">
+              Flags contradictions across your files so you can pick the winning
+              source.
+            </p>
+          </div>
         </div>
 
         <span

@@ -187,7 +187,10 @@ export function FeasibilitySimulatorPanel({
   return (
     <div data-tour="simulator-panel" className="space-y-4">
       {/* Feasibility Summary & Timeline Gauge Card */}
-      <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors duration-200">
+      <section
+        data-tour="simulator-meter"
+        className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors duration-200"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -202,13 +205,9 @@ export function FeasibilitySimulatorPanel({
                 {simulation.status}
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#334155]">
-              Profile:{" "}
-              <span className="font-semibold text-[#0F172A]">
-                {simulation.projectType}
-              </span>{" "}
-              · Toggle deliverables between Phase 1 (MVP) and Phase 2 or adjust
-              S/M/L sizing in real time.
+            <p className="mt-1 text-xs text-[#475569]">
+              Instant effort estimate comparing your scope against the target
+              deadline ({simulation.projectType} profile).
             </p>
           </div>
 

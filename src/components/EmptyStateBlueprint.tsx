@@ -103,6 +103,7 @@ export function EmptyStateBlueprint({
 
             <button
               type="button"
+              data-tour="round3-demo"
               disabled={isAnalyzing}
               onClick={onTryRound3Demo}
               title="Loads 3 conflicting client sources, extracts scope, and shows the Cross-Document Conflict Resolver immediately"
