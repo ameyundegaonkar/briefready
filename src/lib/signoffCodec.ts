@@ -15,6 +15,28 @@ import { getSelectedQuestions } from "./questions";
 
 const SIGNOFF_HASH_PREFIX = "#signoff=";
 
+export function computeBriefId(projectTitle: string, rawText: string): string {
+  const input = `${projectTitle.trim().toLowerCase()}::${rawText.trim()}`;
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const hex = (hash >>> 0).toString(36);
+  const slug = projectTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 28);
+  return `${slug || "brief"}-${hex}`;
+}
+
+export function getBriefId(brief: VerifiedBrief): string {
+  return brief.briefId && brief.briefId.trim()
+    ? brief.briefId.trim()
+    : computeBriefId(brief.projectTitle, brief.rawText);
+}
+
 function getSlotLabel(slot: RequirementSlot): string {
   return slot === "other" ? "Additional Scope" : CORE_SLOT_LABELS[slot];
 }
@@ -85,6 +107,7 @@ export function buildSignOffPayload(brief: VerifiedBrief): SignOffPayload {
 
   return {
     v: 1,
+    briefId: getBriefId(brief),
     projectTitle: brief.projectTitle,
     projectType,
     readinessPercent,
@@ -146,6 +169,10 @@ export function decodeSignOffHash(hash: string): SignOffPayload | null {
 
     return {
       v: 1,
+      briefId:
+        typeof parsed.briefId === "string" && parsed.briefId.trim()
+          ? parsed.briefId.trim()
+          : computeBriefId(parsed.projectTitle, JSON.stringify(parsed.deliverables)),
       projectTitle: parsed.projectTitle,
       projectType,
       readinessPercent: parsed.readinessPercent,

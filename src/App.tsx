@@ -4,7 +4,11 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  FileSpreadsheet,
+  Github,
   Lock,
+  RefreshCw,
+  Shield,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -22,6 +26,11 @@ import { DeliverablesChecklist } from "./components/DeliverablesChecklist";
 import { CrossDocumentConflictsPanel } from "./components/CrossDocumentConflictsPanel";
 import { AssumptionsSection } from "./components/AssumptionsSection";
 import { FeasibilitySimulatorPanel } from "./components/FeasibilitySimulatorPanel";
+import {
+  ExecutionExportModal,
+  type ExecutionTab,
+} from "./components/ExecutionExportModal";
+import { ScopeCreepShieldPanel } from "./components/ScopeCreepShieldPanel";
 import { QuestionsPanel } from "./components/QuestionsPanel";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
 import { EmptyStateBlueprint } from "./components/EmptyStateBlueprint";
@@ -54,8 +63,11 @@ import { analyzeScopeRisks } from "./lib/riskRadar";
 import {
   buildSignOffUrl,
   decodeSignOffHash,
+  getBriefId,
   hasSignOffHash,
 } from "./lib/signoffCodec";
+import { fetchSignOffState } from "./lib/signoffSync";
+import { buildExecutionCsv } from "./lib/executionExport";
 import type { SamplePreset } from "./lib/presets";
 import {
   CORE_SLOT_LABELS,
@@ -68,6 +80,7 @@ import {
   type ProjectType,
   type QuoteSpan,
   type RawExtractionResponse,
+  type SignOffSyncState,
   type SimulatorOverrides,
   type SourceOrigin,
   type VerifiedBrief,
@@ -341,6 +354,13 @@ export default function App() {
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [exportInitialTab, setExportInitialTab] =
     useState<ExportTab>("markdown");
+  const [isExecutionExportOpen, setIsExecutionExportOpen] = useState(false);
+  const [executionInitialTab, setExecutionInitialTab] =
+    useState<ExecutionTab>("csv");
+  const [signOffState, setSignOffState] = useState<SignOffSyncState | null>(
+    null
+  );
+  const [isRefreshingSignOff, setIsRefreshingSignOff] = useState(false);
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(
     () => !hasSignOffHash(window.location.hash) && !hasCompletedTour()
@@ -406,6 +426,41 @@ export default function App() {
 
   const activeBrief: VerifiedBrief | null =
     activeBriefView === "v1" || !v2Brief ? v1Brief : v2Brief;
+  const activeBriefId = activeBrief ? getBriefId(activeBrief) : null;
+
+  const refreshSignOffStatus = useCallback(
+    async (manual = false) => {
+      if (!activeBriefId) return;
+      if (manual) setIsRefreshingSignOff(true);
+      try {
+        const { state } = await fetchSignOffState(activeBriefId);
+        setSignOffState(state);
+        if (manual) {
+          addToast(
+            state?.approved
+              ? `Synced: Approved by ${state.approvedBy}`
+              : "Checked approval status — awaiting client sign-off",
+            state?.approved ? "success" : "info"
+          );
+        }
+      } finally {
+        if (manual) setIsRefreshingSignOff(false);
+      }
+    },
+    [activeBriefId, addToast]
+  );
+
+  useEffect(() => {
+    if (!activeBriefId) {
+      setSignOffState(null);
+      return;
+    }
+    void refreshSignOffStatus(false);
+    const interval = window.setInterval(() => {
+      void refreshSignOffStatus(false);
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [activeBriefId, refreshSignOffStatus]);
 
   const updateActiveBrief = useCallback(
     (updater: (prev: VerifiedBrief) => VerifiedBrief) => {
@@ -1227,6 +1282,9 @@ export default function App() {
     openMissingCount === 0 &&
     unclearItems.length === 0 &&
     unresolvedCrossConflicts.length === 0;
+  const isExecutionReady =
+    activeBrief !== null &&
+    (Boolean(signOffState?.approved) || isBriefReady);
   const briefMetrics = activeBrief
     ? getBriefReadinessMetrics(activeBrief)
     : null;
@@ -1274,6 +1332,31 @@ export default function App() {
     criticalBlockingLabels.push(...blockingSet);
   }
   const criticalDecisionsNeeded = criticalBlockingLabels.length;
+
+  const handleOpenExecutionExport = (tab: ExecutionTab = "csv") => {
+    setExecutionInitialTab(tab);
+    setIsExecutionExportOpen(true);
+  };
+
+  const handleQuickDownloadCsv = () => {
+    if (!activeBrief) return;
+    const csv = buildExecutionCsv(activeBrief);
+    const slug =
+      activeBrief.projectTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "briefready";
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slug}-linear-jira.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    addToast("Linear / Jira CSV downloaded");
+  };
 
   const handleOpenExport = (tab: ExportTab = "markdown") => {
     setExportInitialTab(tab);
@@ -1476,6 +1559,88 @@ export default function App() {
                   onCopySignOffLink={handleCopyQuickSignOffLink}
                   onOpenExport={() => handleOpenExport("markdown")}
                 />
+
+                {/* Stateful Client Sign-Off Sync & Execution Handoff Bar */}
+                <section
+                  aria-label="Client Sign-Off Status and Execution Handoff"
+                  className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-xs ${
+                    signOffState?.approved
+                      ? "border-emerald-200 bg-emerald-50/80"
+                      : "border-[#DCE1E7] bg-white"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {signOffState?.approved ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-1 font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        Approved by {signOffState.approvedBy} •{" "}
+                        <span className="font-mono text-[11px] font-medium">
+                          {new Date(signOffState.approvedAt).toLocaleString()}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 font-medium text-[#334155]">
+                        <Lock className="h-3 w-3 text-[#64748B]" />
+                        Client Sign-Off: Pending
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={isRefreshingSignOff}
+                      onClick={() => void refreshSignOffStatus(true)}
+                      title="Poll latest client sign-off status from /api/signoff"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:bg-[#F4F6F9] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${
+                          isRefreshingSignOff ? "animate-spin" : ""
+                        }`}
+                      />
+                      <span>Refresh Status</span>
+                    </button>
+                  </div>
+
+                  {/* Export to Execution Bar (unlocked when confirmed/approved) */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isExecutionReady ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleQuickDownloadCsv}
+                          title="Download RFC-4180 CSV for Linear or Jira import"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F4F6F9]"
+                        >
+                          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Download Linear / Jira CSV</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenExecutionExport("github")}
+                          title="Create GitHub Issues via gh CLI or REST API"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                        >
+                          <Github className="h-3.5 w-3.5" />
+                          <span>Export to GitHub Issues</span>
+                        </button>
+                        <a
+                          href="#scope-creep-shield"
+                          className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
+                        >
+                          <Shield className="h-3 w-3" />
+                          <span>Scope Shield</span>
+                        </a>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-[#64748B]">
+                        Confirm open items or get client approval to unlock{" "}
+                        <strong className="font-semibold text-[#334155]">
+                          Export to Execution &amp; Scope Shield
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </section>
 
                 {activeBriefView === "diff" && briefDelta ? (
                   <DiffView
@@ -1849,6 +2014,16 @@ export default function App() {
                         onNotify={addToast}
                       />
                     )}
+
+                    {isExecutionReady && (
+                      <div id="scope-creep-shield">
+                        <ScopeCreepShieldPanel
+                          baselineBrief={v1Brief ?? activeBrief}
+                          signOffState={signOffState}
+                          onNotify={addToast}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
               </>
@@ -1862,6 +2037,16 @@ export default function App() {
             brief={activeBrief}
             initialTab={exportInitialTab}
             onClose={() => setIsExportOpen(false)}
+            onNotify={addToast}
+          />
+        )}
+
+        {activeBrief && (
+          <ExecutionExportModal
+            isOpen={isExecutionExportOpen}
+            brief={activeBrief}
+            initialTab={executionInitialTab}
+            onClose={() => setIsExecutionExportOpen(false)}
             onNotify={addToast}
           />
         )}

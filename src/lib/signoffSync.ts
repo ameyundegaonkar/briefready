@@ -1,0 +1,99 @@
+import type { SignOffSyncState } from "../types/brief";
+
+const LOCAL_SIGNOFF_PREFIX = "briefready_signoff_sync_v1_";
+
+function readLocalSignOffState(briefId: string): SignOffSyncState | null {
+  try {
+    const raw = window.localStorage.getItem(`${LOCAL_SIGNOFF_PREFIX}${briefId}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as SignOffSyncState;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalSignOffState(state: SignOffSyncState): void {
+  try {
+    window.localStorage.setItem(
+      `${LOCAL_SIGNOFF_PREFIX}${state.briefId}`,
+      JSON.stringify(state)
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function fetchSignOffState(
+  briefId: string
+): Promise<{ state: SignOffSyncState | null; storage: "kv" | "memory" | "local" }> {
+  const local = readLocalSignOffState(briefId);
+
+  try {
+    const res = await fetch(
+      `/api/signoff?briefId=${encodeURIComponent(briefId)}`,
+      { method: "GET" }
+    );
+
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!res.ok || !contentType.includes("application/json")) {
+      return { state: local, storage: "local" };
+    }
+
+    const data = (await res.json()) as {
+      state?: SignOffSyncState | null;
+      storage?: "kv" | "memory";
+    };
+
+    if (data.state) {
+      // Pick the newer record if local cache is ahead of an ephemeral memory store
+      if (
+        local &&
+        new Date(local.updatedAt).getTime() >
+          new Date(data.state.updatedAt).getTime()
+      ) {
+        return { state: local, storage: "local" };
+      }
+      writeLocalSignOffState(data.state);
+      return { state: data.state, storage: data.storage ?? "memory" };
+    }
+
+    return { state: local, storage: local ? "local" : data.storage ?? "memory" };
+  } catch {
+    return { state: local, storage: "local" };
+  }
+}
+
+export async function saveSignOffState(
+  state: SignOffSyncState
+): Promise<{ state: SignOffSyncState; storage: "kv" | "memory" | "local" }> {
+  const record: SignOffSyncState = {
+    ...state,
+    updatedAt: new Date().toISOString(),
+  };
+
+  // Always mirror locally for instant same-browser sync
+  writeLocalSignOffState(record);
+
+  try {
+    const res = await fetch("/api/signoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(record),
+    });
+
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!res.ok || !contentType.includes("application/json")) {
+      return { state: record, storage: "local" };
+    }
+
+    const data = (await res.json()) as {
+      state?: SignOffSyncState;
+      storage?: "kv" | "memory";
+    };
+    const saved = data.state ?? record;
+    writeLocalSignOffState(saved);
+    return { state: saved, storage: data.storage ?? "memory" };
+  } catch {
+    return { state: record, storage: "local" };
+  }
+}

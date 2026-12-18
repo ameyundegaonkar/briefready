@@ -268,6 +268,7 @@ export interface QuestionBuilderConfig {
 }
 
 export interface VerifiedBrief {
+  briefId?: string;
   projectTitle: string;
   projectType?: ProjectType;
   projectTypeOverridden?: boolean;
@@ -324,6 +325,7 @@ export type FollowUpTone = "whatsapp" | "formal_email";
 
 export interface SignOffPayload {
   v: 1;
+  briefId?: string;
   projectTitle: string;
   projectType: ProjectType;
   readinessPercent: number;
@@ -349,4 +351,22 @@ export interface SignOffPayload {
     question: string;
   }>;
   generatedAt: string;
+}
+
+export interface SignOffSyncState {
+  briefId: string;
+  approved: boolean;
+  approvedBy: string;
+  approvedRole?: string;
+  approvedAt: string;
+  checkedDeliverableIds: string[];
+  clientNotes: string;
+  lockedBaseline?: {
+    projectTitle: string;
+    projectType: ProjectType;
+    deliverables: string[];
+    readinessPercent: number;
+    lockedAt: string;
+  };
+  updatedAt: string;
 }

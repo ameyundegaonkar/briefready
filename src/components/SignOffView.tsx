@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -7,12 +7,15 @@ import {
   CheckSquare,
   Copy,
   ListChecks,
+  Loader2,
   Lock,
   Printer,
   ShieldCheck,
   Square,
 } from "lucide-react";
-import type { SignOffPayload } from "../types/brief";
+import type { SignOffPayload, SignOffSyncState } from "../types/brief";
+import { computeBriefId } from "../lib/signoffCodec";
+import { fetchSignOffState, saveSignOffState } from "../lib/signoffSync";
 import { BrandLogo } from "./BrandLogo";
 
 interface SignOffViewProps {
@@ -26,7 +29,34 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
   );
   const [approverName, setApproverName] = useState("");
   const [approverRole, setApproverRole] = useState("");
+  const [clientNotes, setClientNotes] = useState("");
+  const [syncState, setSyncState] = useState<SignOffSyncState | null>(null);
+  const [isSavingApproval, setIsSavingApproval] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
+
+  const briefId = payload
+    ? payload.briefId ||
+      computeBriefId(payload.projectTitle, JSON.stringify(payload.deliverables))
+    : "";
+
+  useEffect(() => {
+    if (!payload || !briefId) return;
+    let active = true;
+    void fetchSignOffState(briefId).then(({ state }) => {
+      if (!active || !state) return;
+      setSyncState(state);
+      if (state.approvedBy) setApproverName(state.approvedBy);
+      if (state.approvedRole) setApproverRole(state.approvedRole);
+      if (state.clientNotes) setClientNotes(state.clientNotes);
+      if (state.checkedDeliverableIds.length > 0) {
+        setAcknowledgedKeys(new Set(state.checkedDeliverableIds));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [briefId, payload]);
 
   const toggleAck = (key: string) => {
     setAcknowledgedKeys((prev) => {
@@ -104,6 +134,26 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
       </header>
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+        {syncState?.approved && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>
+                <strong className="font-semibold">
+                  Approved by {syncState.approvedBy}
+                  {syncState.approvedRole ? ` (${syncState.approvedRole})` : ""}
+                </strong>
+                <span className="ml-2 font-mono text-[11px] text-emerald-700">
+                  • {new Date(syncState.approvedAt).toLocaleString()}
+                </span>
+              </span>
+            </div>
+            <span className="rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+              Synced to Workspace
+            </span>
+          </div>
+        )}
+
         {/* Title & Readiness Summary */}
         <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -370,6 +420,25 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
               </div>
             </div>
 
+            <div className="print:hidden">
+              <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                Client Notes or Kickoff Remarks (optional)
+              </label>
+              <textarea
+                rows={2}
+                value={clientNotes}
+                onChange={(e) => setClientNotes(e.target.value)}
+                placeholder="Any specific sign-off notes, kickoff dates, or staging preferences..."
+                className="w-full rounded-lg border border-[#CBD5E1] bg-[#FAF9F6]/60 px-3 py-2 text-xs text-[#18181B] placeholder:text-slate-500 focus:border-[#059669] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            {saveError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {saveError}
+              </div>
+            )}
+
             {(() => {
               const trimmedName = approverName.trim();
               const trimmedRole = approverRole.trim();
@@ -384,6 +453,42 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                 day: "numeric",
               });
               const receiptText = `SCOPE APPROVED: ${payload.projectTitle} | Verified Pillars: ${payload.verifiedPillarsCount}/${payload.totalPillars} | Reviewed Items: ${acknowledgedCount}/${totalChecklistItems} | Approved by: ${approverLabel} on ${formattedDate}`;
+
+              const handleApproveScope = async () => {
+                if (!trimmedName || isSavingApproval) return;
+                setSaveError(null);
+                setIsSavingApproval(true);
+                try {
+                  const nowIso = new Date().toISOString();
+                  const record: SignOffSyncState = {
+                    briefId,
+                    approved: true,
+                    approvedBy: trimmedName,
+                    approvedRole: trimmedRole || undefined,
+                    approvedAt: nowIso,
+                    checkedDeliverableIds: Array.from(acknowledgedKeys),
+                    clientNotes: clientNotes.trim(),
+                    lockedBaseline: {
+                      projectTitle: payload.projectTitle,
+                      projectType: payload.projectType,
+                      deliverables: payload.deliverables.map((d) => d.item),
+                      readinessPercent: payload.readinessPercent,
+                      lockedAt: nowIso,
+                    },
+                    updatedAt: nowIso,
+                  };
+                  const { state } = await saveSignOffState(record);
+                  setSyncState(state);
+                } catch (err) {
+                  setSaveError(
+                    err instanceof Error
+                      ? err.message
+                      : "Failed to save approval status."
+                  );
+                } finally {
+                  setIsSavingApproval(false);
+                }
+              };
 
               const handleCopyReceipt = async () => {
                 if (!trimmedName) return;
@@ -411,29 +516,57 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
                     <span className="text-[11px] text-[#64748B]">
-                      {trimmedName
-                        ? "Ready to copy and paste back into WhatsApp, Slack, or email."
-                        : "Enter your name above to enable the approval receipt."}
+                      {syncState?.approved
+                        ? "Scope approval saved and synced back to the project workspace."
+                        : trimmedName
+                          ? "Click Approve Scope to lock this baseline and notify the team."
+                          : "Enter your name above to approve scope or copy receipt."}
                     </span>
 
-                    <button
-                      type="button"
-                      disabled={!trimmedName}
-                      onClick={handleCopyReceipt}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
-                    >
-                      {copiedReceipt ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          Confirmation Copied!
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          Copy Approval Receipt
-                        </>
-                      )}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!trimmedName || isSavingApproval}
+                        onClick={() => void handleApproveScope()}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400"
+                      >
+                        {isSavingApproval ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Saving Approval...
+                          </>
+                        ) : syncState?.approved ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Update Saved Approval
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            Approve Scope
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!trimmedName}
+                        onClick={handleCopyReceipt}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-4 py-2 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {copiedReceipt ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            Confirmation Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy Receipt
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </>
               );
