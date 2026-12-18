@@ -1,9 +1,10 @@
 import type {
+  DiscoverySource,
   ProjectType,
   RawExtractionResponse,
   VerifiedBrief,
 } from "../types/brief";
-import { WORKSPACE_SCENARIOS } from "./presets";
+import { MULTI_DOC_CONFLICT_PRESET, WORKSPACE_SCENARIOS } from "./presets";
 
 const SAMPLE_RAW_RESPONSES: Record<string, RawExtractionResponse> = {
   "b2b-saas-mvp": {
@@ -503,6 +504,299 @@ export function getCachedSampleExtraction(
     }
   }
   return null;
+}
+
+const MULTI_DOC_CONFLICT_RAW: RawExtractionResponse = {
+  projectTitle: "SwiftCart Wholesale Order Hub",
+  projectType: "Web App",
+  candidates: [
+    {
+      id: "req-md-1",
+      slot: "goal",
+      statement:
+        "Consolidate distributor bulk orders and automated GST invoicing for 420 regional B2B retail partners.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "Consolidate distributor bulk orders and automated GST invoicing for 420 regional B2B retail partners.",
+      clarifyingQuestion: "",
+      sourceId: "src-email-swiftcart",
+    },
+    {
+      id: "req-md-2",
+      slot: "targetUsers",
+      statement:
+        "420 regional distributors across West and South India placing repeat weekly restock orders.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "420 regional distributors across West and South India placing repeat weekly restock orders.",
+      clarifyingQuestion: "",
+      sourceId: "src-transcript-swiftcart",
+    },
+    {
+      id: "req-md-3",
+      slot: "deliverables",
+      statement:
+        "CSV bulk order import, distributor price-tier catalog, and WhatsApp dispatch alerts.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "CSV bulk order import, distributor price-tier catalog, and WhatsApp dispatch alerts.",
+      clarifyingQuestion: "",
+      sourceId: "src-transcript-swiftcart",
+    },
+    {
+      id: "req-md-4",
+      slot: "deliverables",
+      statement:
+        "Invite-only onboarding handled by internal ops team with no public self-signup flow.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "Invite-only onboarding handled by internal ops team—no public self-signup flow.",
+      clarifyingQuestion: "",
+      sourceId: "src-transcript-swiftcart",
+    },
+    {
+      id: "req-md-5",
+      slot: "deliverables",
+      statement:
+        "Public self-serve distributor registration with automated GST KYC verification.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "Public self-serve distributor registration with automated GST KYC verification.",
+      clarifyingQuestion: "",
+      sourceId: "src-spec-swiftcart",
+    },
+    {
+      id: "req-md-6",
+      slot: "timeline",
+      statement: "Launch MVP within 3 weeks (by Jan 15) for distributor summit.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "We must launch the MVP within 3 weeks (by Jan 15) for our annual distributor summit.",
+      clarifyingQuestion: "",
+      sourceId: "src-email-swiftcart",
+    },
+    {
+      id: "req-md-7",
+      slot: "timeline",
+      statement:
+        "Phase 1 production release requires a 6-week delivery cycle ending Feb 5.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "Phase 1 production release requires a 6-week delivery cycle ending Feb 5.",
+      clarifyingQuestion: "",
+      sourceId: "src-spec-swiftcart",
+    },
+    {
+      id: "req-md-8",
+      slot: "constraints",
+      statement:
+        "Use Razorpay exclusively for all UPI, netbanking, and card settlements.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "Use Razorpay exclusively for all UPI, netbanking, and card settlements.",
+      clarifyingQuestion: "",
+      sourceId: "src-email-swiftcart",
+    },
+    {
+      id: "req-md-9",
+      slot: "constraints",
+      statement:
+        "Integrate all marketplace payouts and card billing with Stripe Connect (no Razorpay dependency).",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "All marketplace payouts and card billing must integrate with Stripe Connect (no Razorpay dependency).",
+      clarifyingQuestion: "",
+      sourceId: "src-spec-swiftcart",
+    },
+    {
+      id: "req-md-10",
+      slot: "constraints",
+      statement:
+        "PostgreSQL + Next.js with role-based access control and < 2s p95 page loads.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "Must run on PostgreSQL + Next.js with role-based access control and < 2s p95 page loads.",
+      clarifyingQuestion: "",
+      sourceId: "src-spec-swiftcart",
+    },
+    {
+      id: "req-md-11",
+      slot: "budget",
+      statement: "₹2,50,000 fixed MVP budget approved in client kickoff email.",
+      proposedStatus: "confirmed",
+      exactQuote: "₹2,50,000 fixed MVP budget approved",
+      clarifyingQuestion: "",
+      sourceId: "src-email-swiftcart",
+    },
+    {
+      id: "req-md-12",
+      slot: "budget",
+      statement:
+        "Budget ceiling up to ₹3,20,000 if Stripe Connect and GST KYC automation are included.",
+      proposedStatus: "confirmed",
+      exactQuote:
+        "Approved ceiling up to ₹3,20,000 if Stripe Connect and GST KYC automation are included.",
+      clarifyingQuestion: "",
+      sourceId: "src-spec-swiftcart",
+    },
+    {
+      id: "req-md-13",
+      slot: "approvalOwner",
+      statement: "Priya Sharma owns commercial budget sign-off.",
+      proposedStatus: "confirmed",
+      exactQuote: "Priya Sharma owns commercial budget sign-off.",
+      clarifyingQuestion: "",
+      sourceId: "src-email-swiftcart",
+    },
+    {
+      id: "req-md-14",
+      slot: "approvalOwner",
+      statement: "Arjun Mehta handles technical architecture sign-off.",
+      proposedStatus: "confirmed",
+      exactQuote: "Arjun Mehta handles technical architecture sign-off.",
+      clarifyingQuestion: "",
+      sourceId: "src-transcript-swiftcart",
+    },
+  ],
+  deliverablesChecklist: [
+    {
+      id: "deliv-md-1",
+      item: "CSV bulk order import",
+      exactQuote: "CSV bulk order import",
+      sourceId: "src-transcript-swiftcart",
+    },
+    {
+      id: "deliv-md-2",
+      item: "Distributor price-tier catalog",
+      exactQuote: "distributor price-tier catalog",
+      sourceId: "src-transcript-swiftcart",
+    },
+    {
+      id: "deliv-md-3",
+      item: "WhatsApp dispatch alerts",
+      exactQuote: "WhatsApp dispatch alerts.",
+      sourceId: "src-transcript-swiftcart",
+    },
+    {
+      id: "deliv-md-4",
+      item: "Role-based access control on PostgreSQL + Next.js",
+      exactQuote: "PostgreSQL + Next.js with role-based access control",
+      sourceId: "src-spec-swiftcart",
+    },
+  ],
+  assumptions: [
+    {
+      id: "assump-md-1",
+      statement:
+        "Client provides sandbox payment API credentials and historical SKU CSV at kickoff.",
+      exactQuote:
+        "Client provides sandbox payment API credentials and historical SKU CSV at kickoff.",
+      sourceId: "src-spec-swiftcart",
+    },
+  ],
+  conflicts: [
+    {
+      id: "conflict-md-timeline",
+      topic: "Launch Timeline",
+      slot: "timeline",
+      severity: "high",
+      claimA: {
+        sourceId: "src-email-swiftcart",
+        quote:
+          "We must launch the MVP within 3 weeks (by Jan 15) for our annual distributor summit.",
+      },
+      claimB: {
+        sourceId: "src-spec-swiftcart",
+        quote:
+          "Phase 1 production release requires a 6-week delivery cycle ending Feb 5.",
+      },
+      recommendedResolution:
+        "Confirm whether Jan 15 (3 weeks) is a hard summit deadline requiring phased scope or if Feb 5 (6 weeks) governs launch.",
+    },
+    {
+      id: "conflict-md-gateway",
+      topic: "Payment Gateway",
+      slot: "constraints",
+      severity: "high",
+      claimA: {
+        sourceId: "src-email-swiftcart",
+        quote:
+          "Use Razorpay exclusively for all UPI, netbanking, and card settlements.",
+      },
+      claimB: {
+        sourceId: "src-spec-swiftcart",
+        quote:
+          "All marketplace payouts and card billing must integrate with Stripe Connect (no Razorpay dependency).",
+      },
+      recommendedResolution:
+        "Confirm single payment provider (Razorpay vs. Stripe Connect) before checkout integration starts.",
+    },
+    {
+      id: "conflict-md-onboarding",
+      topic: "Onboarding & Access Model",
+      slot: "deliverables",
+      severity: "medium",
+      claimA: {
+        sourceId: "src-transcript-swiftcart",
+        quote:
+          "Invite-only onboarding handled by internal ops team—no public self-signup flow.",
+      },
+      claimB: {
+        sourceId: "src-spec-swiftcart",
+        quote:
+          "Public self-serve distributor registration with automated GST KYC verification.",
+      },
+      recommendedResolution:
+        "Decide if Phase 1 uses ops-managed invite-only access or public self-registration with GST KYC.",
+    },
+    {
+      id: "conflict-md-budget",
+      topic: "Approved Budget",
+      slot: "budget",
+      severity: "high",
+      claimA: {
+        sourceId: "src-email-swiftcart",
+        quote: "₹2,50,000 fixed MVP budget approved",
+      },
+      claimB: {
+        sourceId: "src-spec-swiftcart",
+        quote:
+          "Approved ceiling up to ₹3,20,000 if Stripe Connect and GST KYC automation are included.",
+      },
+      recommendedResolution:
+        "Lock either the ₹2,50,000 baseline or the ₹3,20,000 expanded cap matching the chosen payment & onboarding scope.",
+    },
+  ],
+  detectedSlots: {
+    goal: "Consolidate distributor bulk orders and automated GST invoicing for 420 regional B2B retail partners.",
+    deliverables:
+      "CSV bulk order import, distributor price-tier catalog, and WhatsApp dispatch alerts.",
+    targetUsers:
+      "420 regional distributors across West and South India placing repeat weekly restock orders.",
+    timeline:
+      "We must launch the MVP within 3 weeks (by Jan 15) for our annual distributor summit.",
+    budget: "₹2,50,000 fixed MVP budget approved",
+    constraints:
+      "Must run on PostgreSQL + Next.js with role-based access control and < 2s p95 page loads.",
+    approvalOwner: "Priya Sharma owns commercial budget sign-off.",
+  },
+};
+
+export function getCachedMultiSourceExtraction(
+  sources: DiscoverySource[]
+): RawExtractionResponse | null {
+  if (sources.length !== MULTI_DOC_CONFLICT_PRESET.sources.length) {
+    return null;
+  }
+  const matches = MULTI_DOC_CONFLICT_PRESET.sources.every((presetSrc, idx) => {
+    const candidate = sources[idx];
+    return (
+      candidate &&
+      candidate.text.replace(/\r\n?/g, "\n").trim() ===
+        presetSrc.text.replace(/\r\n?/g, "\n").trim()
+    );
+  });
+  return matches ? MULTI_DOC_CONFLICT_RAW : null;
 }
 
 export interface SampleReplyPreset {

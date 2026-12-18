@@ -10,12 +10,17 @@ import {
 } from "lucide-react";
 import { Header } from "./components/Header";
 import { OutputToolbar, type BriefVersionView } from "./components/OutputToolbar";
-import { SAMPLE_PRESETS } from "./lib/presets";
+import {
+  MULTI_DOC_CONFLICT_PRESET,
+  SAMPLE_PRESETS,
+} from "./lib/presets";
 import { InputPane, type HighlightTone } from "./components/InputPane";
 import { BucketSection } from "./components/BucketSection";
 import { MissingSlotsSection } from "./components/MissingSlotsSection";
 import { DomainChecksSection } from "./components/DomainChecksSection";
 import { DeliverablesChecklist } from "./components/DeliverablesChecklist";
+import { CrossDocumentConflictsPanel } from "./components/CrossDocumentConflictsPanel";
+import { AssumptionsSection } from "./components/AssumptionsSection";
 import { QuestionsPanel } from "./components/QuestionsPanel";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
 import { EmptyStateBlueprint } from "./components/EmptyStateBlueprint";
@@ -29,9 +34,14 @@ import {
   ToastContainer,
   type ToastMessage,
 } from "./components/ToastContainer";
-import { findQuoteSpan, verifyBrief } from "./lib/verifier";
+import {
+  findQuoteSpan,
+  resolveCrossDocumentConflict,
+  verifyBrief,
+} from "./lib/verifier";
 import { checkInputPreflight, MAX_BRIEF_CHARS } from "./lib/inputGuard";
 import {
+  getCachedMultiSourceExtraction,
   getCachedSampleExtraction,
   getCachedSampleReplyExtraction,
 } from "./lib/sampleCache";
@@ -53,6 +63,7 @@ import {
   type BriefDelta,
   type CoreSlot,
   type DeliverableItem,
+  type DiscoverySource,
   type ProjectType,
   type QuoteSpan,
   type RawExtractionResponse,
@@ -76,6 +87,7 @@ type FilterTab = "all" | "confirmed" | "unclear" | "missing";
 
 interface PersistedWorkspace {
   rawText: string;
+  sources?: DiscoverySource[];
   v1Brief: VerifiedBrief | null;
   v2Brief: VerifiedBrief | null;
   briefDelta: BriefDelta | null;
@@ -193,6 +205,15 @@ function loadPersistedWorkspace(): PersistedWorkspace {
     }
 
     const rawText = typeof parsed.rawText === "string" ? parsed.rawText : "";
+    const sources: DiscoverySource[] = Array.isArray(parsed.sources)
+      ? (parsed.sources as unknown[]).filter(
+          (s): s is DiscoverySource =>
+            isRecord(s) &&
+            typeof s.sourceId === "string" &&
+            typeof s.label === "string" &&
+            typeof s.text === "string"
+        )
+      : [];
     const userCleared = parsed.userCleared === true;
 
     const candidateV1 = parsed.v1Brief ?? parsed.verifiedBrief;
@@ -227,6 +248,7 @@ function loadPersistedWorkspace(): PersistedWorkspace {
 
     return {
       rawText,
+      sources,
       v1Brief,
       v2Brief,
       briefDelta,
@@ -280,6 +302,15 @@ export default function App() {
   );
   const [initial] = useState<PersistedWorkspace>(() => loadPersistedWorkspace());
   const [rawText, setRawText] = useState<string>(initial.rawText);
+  const [sources, setSources] = useState<DiscoverySource[]>(
+    initial.sources ?? []
+  );
+  const [activeSourceId, setActiveSourceId] = useState<string | null>(
+    () =>
+      initial.sources?.[0]?.sourceId ??
+      initial.v1Brief?.sources?.[0]?.sourceId ??
+      null
+  );
   const [v1Brief, setV1Brief] = useState<VerifiedBrief | null>(initial.v1Brief);
   const [v2Brief, setV2Brief] = useState<VerifiedBrief | null>(initial.v2Brief);
   const [briefDelta, setBriefDelta] = useState<BriefDelta | null>(
@@ -348,6 +379,7 @@ export default function App() {
     try {
       const payload: PersistedWorkspace = {
         rawText,
+        sources,
         v1Brief,
         v2Brief,
         briefDelta,
@@ -358,7 +390,7 @@ export default function App() {
     } catch {
       // Ignore storage quota errors cleanly.
     }
-  }, [rawText, v1Brief, v2Brief, briefDelta, activeBriefView, userCleared]);
+  }, [rawText, sources, v1Brief, v2Brief, briefDelta, activeBriefView, userCleared]);
 
   useEffect(() => {
     if (!focusedCardId) return;
@@ -388,6 +420,8 @@ export default function App() {
     }
 
     setUserCleared(false);
+    setSources([]);
+    setActiveSourceId(null);
     setRawText(preset.rawText);
     setV1Brief(null);
     setV2Brief(null);
@@ -411,9 +445,45 @@ export default function App() {
     );
   };
 
+  const handleSelectMultiDocPreset = () => {
+    if (isAnalyzingLockRef.current || isAnalyzing) {
+      return;
+    }
+
+    const clonedSources: DiscoverySource[] = MULTI_DOC_CONFLICT_PRESET.sources.map(
+      (src) => ({ ...src })
+    );
+    setUserCleared(false);
+    setSources(clonedSources);
+    setActiveSourceId(clonedSources[0]?.sourceId ?? null);
+    setRawText(clonedSources.map((s) => s.text).join("\n\n"));
+    setV1Brief(null);
+    setV2Brief(null);
+    setBriefDelta(null);
+    setActiveBriefView("v1");
+    setActiveSourceOrigin("initial");
+    setActiveSpan(null);
+    setFocusedCardId(null);
+    setActiveFilter("all");
+    setShowAllRisks(false);
+    setExpandedRiskId(null);
+    setError(null);
+    setReplyError(null);
+    setPreflightNotice(null);
+    setViewMode("edit");
+    setMobilePane("input");
+    setSamplePulseTick((prev) => prev + 1);
+    addToast(
+      "Loaded 3 discovery sources with deliberate conflicts — click Extract Project Brief when ready",
+      "info"
+    );
+  };
+
   const handleReset = () => {
     setUserCleared(true);
     setRawText("");
+    setSources([]);
+    setActiveSourceId(null);
     setV1Brief(null);
     setV2Brief(null);
     setBriefDelta(null);
@@ -460,6 +530,8 @@ export default function App() {
   const handleClearInput = () => {
     setUserCleared(true);
     setRawText("");
+    setSources([]);
+    setActiveSourceId(null);
     setV1Brief(null);
     setV2Brief(null);
     setBriefDelta(null);
@@ -492,12 +564,31 @@ export default function App() {
     setError(null);
     setPreflightNotice(null);
 
-    const preflight = checkInputPreflight(rawText);
-    if (!preflight.ok) {
-      if (preflight.reason !== "empty") {
-        setPreflightNotice(preflight.message);
+    const isMultiSourceMode = sources.length > 0;
+    const effectiveRawText = isMultiSourceMode
+      ? sources.map((s) => s.text).join("\n\n")
+      : rawText;
+
+    if (!isMultiSourceMode) {
+      const preflight = checkInputPreflight(rawText);
+      if (!preflight.ok) {
+        if (preflight.reason !== "empty") {
+          setPreflightNotice(preflight.message);
+        }
+        return;
       }
-      return;
+    } else {
+      const nonEmptySources = sources.filter((s) => s.text.trim().length > 0);
+      if (nonEmptySources.length === 0) {
+        setPreflightNotice("Add text or upload a file to at least one source.");
+        return;
+      }
+      if (effectiveRawText.length < 20) {
+        setPreflightNotice(
+          "Not enough project details detected across your sources."
+        );
+        return;
+      }
     }
 
     lastAnalyzeAtRef.current = now;
@@ -509,7 +600,29 @@ export default function App() {
 
     try {
       // Use client-side sample cache when analyzing a built-in preset
-      const cachedSample = getCachedSampleExtraction(rawText);
+      const cachedMulti = isMultiSourceMode
+        ? getCachedMultiSourceExtraction(sources)
+        : null;
+      if (cachedMulti) {
+        const verified = verifyBrief(effectiveRawText, cachedMulti, {
+          sources,
+        });
+        setV1Brief(verified);
+        setV2Brief(null);
+        setBriefDelta(null);
+        setActiveBriefView("v1");
+        setActiveSourceOrigin("initial");
+        setActiveSourceId(verified.sources?.[0]?.sourceId ?? sources[0]?.sourceId ?? null);
+        setActiveFilter("all");
+        setViewMode("grounding");
+        setMobilePane("brief");
+        addToast("Multi-source brief extracted & reconciled (cached sample)");
+        return;
+      }
+
+      const cachedSample = !isMultiSourceMode
+        ? getCachedSampleExtraction(rawText)
+        : null;
       if (cachedSample) {
         const verified = verifyBrief(rawText, cachedSample);
         setV1Brief(verified);
@@ -527,7 +640,11 @@ export default function App() {
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawText }),
+        body: JSON.stringify(
+          isMultiSourceMode
+            ? { rawText: effectiveRawText, sources }
+            : { rawText }
+        ),
       });
 
       const contentType = response.headers.get("content-type") ?? "";
@@ -554,16 +671,27 @@ export default function App() {
         throw new Error(errMessage);
       }
 
-      const verified = verifyBrief(rawText, payload as RawExtractionResponse);
+      const verified = verifyBrief(
+        effectiveRawText,
+        payload as RawExtractionResponse,
+        isMultiSourceMode ? { sources } : undefined
+      );
       setV1Brief(verified);
       setV2Brief(null);
       setBriefDelta(null);
       setActiveBriefView("v1");
       setActiveSourceOrigin("initial");
+      if (verified.sources && verified.sources.length > 0) {
+        setActiveSourceId(verified.sources[0].sourceId);
+      }
       setActiveFilter("all");
       setViewMode("grounding");
       setMobilePane("brief");
-      addToast("Brief extracted & verified");
+      addToast(
+        isMultiSourceMode
+          ? `Extracted & verified across ${sources.length} sources`
+          : "Brief extracted & verified"
+      );
     } catch (err) {
       const message =
         err instanceof Error
@@ -668,9 +796,13 @@ export default function App() {
   const handleHighlight = (
     span: QuoteSpan,
     tone: HighlightTone,
-    origin: SourceOrigin = "initial"
+    origin: SourceOrigin = "initial",
+    sourceId?: string
   ) => {
     setActiveSourceOrigin(origin);
+    if (sourceId) {
+      setActiveSourceId(sourceId);
+    }
     setActiveSpan(span);
     setActiveTone(tone);
     setActiveHighlightTick((prev) => prev + 1);
@@ -682,9 +814,13 @@ export default function App() {
     cardId: string,
     span: QuoteSpan,
     tone: HighlightTone,
-    origin: SourceOrigin
+    origin: SourceOrigin,
+    sourceId?: string
   ) => {
     setActiveSourceOrigin(origin);
+    if (sourceId) {
+      setActiveSourceId(sourceId);
+    }
     setActiveSpan(span);
     setActiveTone(tone);
     setActiveHighlightTick((prev) => prev + 1);
@@ -1020,6 +1156,16 @@ export default function App() {
     }));
   };
 
+  const handleResolveCrossDocumentConflict = (
+    conflictId: string,
+    choice: "A" | "B"
+  ) => {
+    updateActiveBrief((prev) =>
+      resolveCrossDocumentConflict(prev, conflictId, choice)
+    );
+    addToast(`Accepted Source ${choice} and updated brief`);
+  };
+
   // Read-only Shareable Client Sign-Off Route
   if (hasSignOffHash(currentHash)) {
     const decoded = decodeSignOffHash(currentHash);
@@ -1039,10 +1185,19 @@ export default function App() {
   }
 
   const confirmedItems = activeBrief
-    ? activeBrief.requirements.filter((r) => r.status === "confirmed")
+    ? activeBrief.requirements.filter(
+        (r) => r.status === "confirmed" && !r.supersededByConflictId
+      )
     : [];
   const unclearItems = activeBrief
-    ? activeBrief.requirements.filter((r) => r.status === "unclear")
+    ? activeBrief.requirements.filter(
+        (r) => r.status === "unclear" && !r.supersededByConflictId
+      )
+    : [];
+  const unresolvedCrossConflicts = activeBrief
+    ? (activeBrief.conflicts ?? []).filter(
+        (c) => (c.resolutionStatus ?? "unresolved") === "unresolved"
+      )
     : [];
   const openMissingCount = activeBrief
     ? activeBrief.missingSlots.filter((m) => !m.isResolved).length
@@ -1052,11 +1207,15 @@ export default function App() {
         (dc) => !dc.isCovered && !dc.isResolved
       ).length
     : 0;
+  const isMultiSourceBrief = Boolean(
+    activeBrief?.sources && activeBrief.sources.length > 1
+  );
 
   const isBriefReady =
     activeBrief !== null &&
     openMissingCount === 0 &&
-    unclearItems.length === 0;
+    unclearItems.length === 0 &&
+    unresolvedCrossConflicts.length === 0;
   const briefMetrics = activeBrief
     ? getBriefReadinessMetrics(activeBrief)
     : null;
@@ -1085,7 +1244,11 @@ export default function App() {
         blockingSet.add(m.label);
       }
     }
+    for (const c of unresolvedCrossConflicts) {
+      blockingSet.add(c.topic);
+    }
     for (const r of activeBrief.requirements) {
+      if (r.supersededByConflictId) continue;
       const isConflict = r.verificationBadge.startsWith("Conflict detected");
       const isCriticalUnclear =
         r.status === "unclear" &&
@@ -1178,7 +1341,9 @@ export default function App() {
     <>
       <div className="min-h-screen overflow-x-hidden bg-[#F4F6F9] text-[#0F172A] print:hidden">
         <Header
-          hasActiveWorkspace={rawText.length > 0 || Boolean(activeBrief)}
+          hasActiveWorkspace={
+            rawText.length > 0 || sources.length > 0 || Boolean(activeBrief)
+          }
           isAnalyzing={isAnalyzing}
           onReset={handleReset}
           onOpenTour={() => setIsTourOpen(true)}
@@ -1232,6 +1397,8 @@ export default function App() {
             <InputPane
               rawText={rawText}
               replyText={briefDelta?.replyText ?? null}
+              sources={sources}
+              activeSourceId={activeSourceId}
               verifiedBrief={activeBrief}
               viewMode={viewMode}
               activeSourceOrigin={activeSourceOrigin}
@@ -1242,6 +1409,13 @@ export default function App() {
               error={error}
               preflightNotice={preflightNotice}
               onChangeRawText={handleChangeRawText}
+              onChangeSources={(nextSources) => {
+                setSources(nextSources);
+                if (nextSources.length > 0) setUserCleared(false);
+                setError(null);
+                setPreflightNotice(null);
+              }}
+              onSelectActiveSourceId={setActiveSourceId}
               onChangeViewMode={setViewMode}
               onChangeSourceOrigin={(origin) => {
                 setActiveSourceOrigin(origin);
@@ -1250,6 +1424,7 @@ export default function App() {
               onClearHighlight={() => setActiveSpan(null)}
               onSelectSourceQuote={handleSelectSourceQuote}
               onSelectPreset={handleSelectPreset}
+              onSelectMultiDocPreset={handleSelectMultiDocPreset}
               onPasteFromClipboard={handlePasteFromClipboard}
               onClearInput={handleClearInput}
               onTrimToLimit={handleTrimToLimit}
@@ -1290,6 +1465,15 @@ export default function App() {
                   onCopySignOffLink={handleCopyQuickSignOffLink}
                   onOpenExport={() => handleOpenExport("markdown")}
                 />
+
+                {activeBriefView !== "diff" &&
+                  (activeBrief.conflicts ?? []).length > 0 && (
+                    <CrossDocumentConflictsPanel
+                      conflicts={activeBrief.conflicts ?? []}
+                      onHighlightClaim={handleHighlight}
+                      onResolveConflict={handleResolveCrossDocumentConflict}
+                    />
+                  )}
 
                 {/* Executive Spec Card: Readiness Score + Status + Collapsible Alignment Notes */}
                 <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
@@ -1566,8 +1750,10 @@ export default function App() {
                         <BucketSection
                           variant="confirmed"
                           items={confirmedItems}
+                          isMultiSource={isMultiSourceBrief}
                           activeSpan={activeSpan}
                           activeSourceOrigin={activeSourceOrigin}
+                          activeSourceId={activeSourceId}
                           focusedCardId={focusedCardId}
                           onHighlight={handleHighlight}
                           onUpdate={handleUpdateRequirement}
@@ -1577,8 +1763,10 @@ export default function App() {
 
                         <DeliverablesChecklist
                           deliverables={activeBrief.deliverables}
+                          isMultiSource={isMultiSourceBrief}
                           activeSpan={activeSpan}
                           activeSourceOrigin={activeSourceOrigin}
+                          activeSourceId={activeSourceId}
                           focusedCardId={focusedCardId}
                           onHighlight={handleHighlight}
                           onToggleCheck={handleToggleDeliverable}
@@ -1586,6 +1774,13 @@ export default function App() {
                           onDelete={handleDeleteDeliverable}
                           onAdd={handleAddDeliverable}
                         />
+
+                        {(activeBrief.assumptions ?? []).length > 0 && (
+                          <AssumptionsSection
+                            assumptions={activeBrief.assumptions ?? []}
+                            onHighlight={handleHighlight}
+                          />
+                        )}
                       </>
                     )}
 
@@ -1593,8 +1788,10 @@ export default function App() {
                       <BucketSection
                         variant="unclear"
                         items={unclearItems}
+                        isMultiSource={isMultiSourceBrief}
                         activeSpan={activeSpan}
                         activeSourceOrigin={activeSourceOrigin}
+                        activeSourceId={activeSourceId}
                         focusedCardId={focusedCardId}
                         onHighlight={handleHighlight}
                         onUpdate={handleUpdateRequirement}
@@ -1628,6 +1825,7 @@ export default function App() {
                     {(activeFilter === "all" || activeFilter === "unclear") && (
                       <QuestionsPanel
                         brief={activeBrief}
+                        onHighlight={handleHighlight}
                         onUpdateQuestion={handleUpdateQuestion}
                         onToggleQuestion={handleToggleQuestion}
                         onMoveQuestion={handleMoveQuestion}

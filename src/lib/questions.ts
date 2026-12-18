@@ -1,6 +1,7 @@
 import {
   CORE_SLOT_LABELS,
   type CoreSlot,
+  type DiscoverySourceType,
   type RequirementSlot,
   type VerifiedBrief,
 } from "../types/brief";
@@ -14,6 +15,11 @@ export interface ManagedQuestion {
   missingSlots: CoreSlot[];
   domainCheckId?: string;
   customId?: string;
+  sourceId?: string;
+  sourceName?: string;
+  sourceType?: DiscoverySourceType;
+  startChar?: number | null;
+  endChar?: number | null;
 }
 
 function getSlotLabel(slot: RequirementSlot): string {
@@ -34,9 +40,33 @@ export function buildQuestionsList(brief: VerifiedBrief): ManagedQuestion[] {
     rawQuestion: string,
     label: string,
     source:
-      | { kind: "unclear"; id: string }
-      | { kind: "missing"; slot: CoreSlot }
-      | { kind: "domain"; id: string }
+      | {
+          kind: "unclear";
+          id: string;
+          sourceId?: string;
+          sourceName?: string;
+          sourceType?: DiscoverySourceType;
+          startChar?: number | null;
+          endChar?: number | null;
+        }
+      | {
+          kind: "missing";
+          slot: CoreSlot;
+          sourceId?: string;
+          sourceName?: string;
+          sourceType?: DiscoverySourceType;
+          startChar?: number | null;
+          endChar?: number | null;
+        }
+      | {
+          kind: "domain";
+          id: string;
+          sourceId?: string;
+          sourceName?: string;
+          sourceType?: DiscoverySourceType;
+          startChar?: number | null;
+          endChar?: number | null;
+        }
       | { kind: "custom"; id: string }
   ) => {
     const trimmed = rawQuestion.trim();
@@ -73,6 +103,11 @@ export function buildQuestionsList(brief: VerifiedBrief): ManagedQuestion[] {
       missingSlots: source.kind === "missing" ? [source.slot] : [],
       domainCheckId: source.kind === "domain" ? source.id : undefined,
       customId: source.kind === "custom" ? source.id : undefined,
+      sourceId: source.kind !== "custom" ? source.sourceId : undefined,
+      sourceName: source.kind !== "custom" ? source.sourceName : undefined,
+      sourceType: source.kind !== "custom" ? source.sourceType : undefined,
+      startChar: source.kind !== "custom" ? source.startChar : undefined,
+      endChar: source.kind !== "custom" ? source.endChar : undefined,
     };
 
     if (source.kind !== "custom") {
@@ -82,10 +117,15 @@ export function buildQuestionsList(brief: VerifiedBrief): ManagedQuestion[] {
   };
 
   for (const req of brief.requirements) {
-    if (req.status === "unclear") {
+    if (req.status === "unclear" && !req.supersededByConflictId) {
       addQuestion(req.clarifyingQuestion, getSlotLabel(req.slot), {
         kind: "unclear",
         id: req.id,
+        sourceId: req.sourceId,
+        sourceName: req.sourceName,
+        sourceType: req.sourceType,
+        startChar: req.startChar ?? req.quoteSpan?.start ?? null,
+        endChar: req.endChar ?? req.quoteSpan?.end ?? null,
       });
     }
   }
@@ -95,6 +135,11 @@ export function buildQuestionsList(brief: VerifiedBrief): ManagedQuestion[] {
       addQuestion(missing.question, missing.label, {
         kind: "missing",
         slot: missing.slot,
+        sourceId: missing.sourceId,
+        sourceName: missing.sourceName,
+        sourceType: missing.sourceType,
+        startChar: missing.startChar ?? null,
+        endChar: missing.endChar ?? null,
       });
     }
   }
@@ -104,6 +149,11 @@ export function buildQuestionsList(brief: VerifiedBrief): ManagedQuestion[] {
       addQuestion(dc.question, dc.label, {
         kind: "domain",
         id: dc.id,
+        sourceId: dc.sourceId,
+        sourceName: dc.sourceName,
+        sourceType: dc.sourceType,
+        startChar: dc.startChar ?? dc.quoteSpan?.start ?? null,
+        endChar: dc.endChar ?? dc.quoteSpan?.end ?? null,
       });
     }
   }

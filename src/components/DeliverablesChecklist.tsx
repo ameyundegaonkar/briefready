@@ -12,16 +12,20 @@ import {
 } from "lucide-react";
 import type { DeliverableItem, QuoteSpan } from "../types/brief";
 import type { HighlightTone } from "./InputPane";
+import { SourceBadge } from "./SourceBadge";
 
 interface DeliverablesChecklistProps {
   deliverables: DeliverableItem[];
+  isMultiSource?: boolean;
   activeSpan: QuoteSpan | null;
   activeSourceOrigin?: "initial" | "reply";
+  activeSourceId?: string | null;
   focusedCardId: string | null;
   onHighlight: (
     span: QuoteSpan,
     tone: HighlightTone,
-    origin?: "initial" | "reply"
+    origin?: "initial" | "reply",
+    sourceId?: string
   ) => void;
   onToggleCheck: (id: string) => void;
   onEdit: (id: string, itemText: string) => void;
@@ -31,8 +35,10 @@ interface DeliverablesChecklistProps {
 
 export function DeliverablesChecklist({
   deliverables,
+  isMultiSource = false,
   activeSpan,
   activeSourceOrigin = "initial",
+  activeSourceId = null,
   focusedCardId,
   onHighlight,
   onToggleCheck,
@@ -89,8 +95,15 @@ export function DeliverablesChecklist({
             const cardId = `deliv-${item.id}`;
             const itemOrigin = item.sourceOrigin ?? "initial";
             const isEditing = editingId === item.id;
+            const matchesActiveSource =
+              !isMultiSource ||
+              itemOrigin === "reply" ||
+              !activeSourceId ||
+              !item.sourceId ||
+              item.sourceId === activeSourceId;
             const isHighlighted =
               itemOrigin === activeSourceOrigin &&
+              matchesActiveSource &&
               activeSpan !== null &&
               item.quoteSpan !== null &&
               activeSpan.start === item.quoteSpan.start &&
@@ -168,6 +181,16 @@ export function DeliverablesChecklist({
                             }`}
                           >
                             {item.item}
+                            {item.sourceName && (
+                              <span className="ml-2 inline-flex align-middle">
+                                <SourceBadge
+                                  sourceType={item.sourceType}
+                                  sourceName={item.sourceName}
+                                  showFileName={isMultiSource}
+                                  compact
+                                />
+                              </span>
+                            )}
                             {itemOrigin === "reply" && (
                               <span className="ml-2 inline-block rounded border border-[#E6E5E0] bg-[#FAF9F6] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
                                 From Reply
@@ -183,7 +206,8 @@ export function DeliverablesChecklist({
                                   item.isQuoteVerified
                                     ? "confirmed"
                                     : "unclear",
-                                  itemOrigin
+                                  itemOrigin,
+                                  item.sourceId
                                 )
                               }
                               title="Show this item in the client message"
@@ -219,7 +243,8 @@ export function DeliverablesChecklist({
                                   item.isQuoteVerified
                                     ? "confirmed"
                                     : "unclear",
-                                  itemOrigin
+                                  itemOrigin,
+                                  item.sourceId
                                 );
                               }
                             }}
@@ -250,7 +275,8 @@ export function DeliverablesChecklist({
                                 onHighlight(
                                   item.quoteSpan!,
                                   item.isQuoteVerified ? "confirmed" : "unclear",
-                                  itemOrigin
+                                  itemOrigin,
+                                  item.sourceId
                                 )
                               }
                               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${

@@ -18,17 +18,21 @@ import {
   type VerifiedRequirement,
 } from "../types/brief";
 import type { HighlightTone } from "./InputPane";
+import { SourceBadge } from "./SourceBadge";
 
 interface BucketSectionProps {
   variant: "confirmed" | "unclear";
   items: VerifiedRequirement[];
+  isMultiSource?: boolean;
   activeSpan: QuoteSpan | null;
   activeSourceOrigin?: "initial" | "reply";
+  activeSourceId?: string | null;
   focusedCardId: string | null;
   onHighlight: (
     span: QuoteSpan,
     tone: HighlightTone,
-    origin?: "initial" | "reply"
+    origin?: "initial" | "reply",
+    sourceId?: string
   ) => void;
   onUpdate: (
     id: string,
@@ -92,8 +96,10 @@ function formatFriendlyBadge(badge: string): string {
 export function BucketSection({
   variant,
   items,
+  isMultiSource = false,
   activeSpan,
   activeSourceOrigin = "initial",
+  activeSourceId = null,
   focusedCardId,
   onHighlight,
   onUpdate,
@@ -174,8 +180,15 @@ export function BucketSection({
             const cardId = `req-${item.id}`;
             const itemOrigin = item.sourceOrigin ?? "initial";
             const isEditing = editingId === item.id;
+            const matchesActiveSource =
+              !isMultiSource ||
+              itemOrigin === "reply" ||
+              !activeSourceId ||
+              !item.sourceId ||
+              item.sourceId === activeSourceId;
             const isActiveHighlight =
               itemOrigin === activeSourceOrigin &&
+              matchesActiveSource &&
               isSameSpan(item.quoteSpan, activeSpan);
             const isFocused = focusedCardId === cardId;
             const friendlyBadge = formatFriendlyBadge(item.verificationBadge);
@@ -187,13 +200,15 @@ export function BucketSection({
                 className={`p-4 transition-colors ${
                   isFocused
                     ? "animate-quote-pulse bg-emerald-50/60 ring-1 ring-inset ring-emerald-500/40"
-                    : isConfirmed
-                      ? isActiveHighlight
-                        ? "bg-emerald-50/40"
-                        : "bg-white hover:bg-[#F4F6F9]/50"
-                      : isActiveHighlight
-                        ? "bg-amber-50/70"
-                        : "bg-amber-50/25 hover:bg-amber-50/45"
+                    : item.supersededByConflictId
+                      ? "bg-[#F4F6F9]/70 opacity-75"
+                      : isConfirmed
+                        ? isActiveHighlight
+                          ? "bg-emerald-50/40"
+                          : "bg-white hover:bg-[#F4F6F9]/50"
+                        : isActiveHighlight
+                          ? "bg-amber-50/70"
+                          : "bg-amber-50/25 hover:bg-amber-50/45"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -201,6 +216,14 @@ export function BucketSection({
                     <span className="rounded border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 text-[11px] font-medium text-[#0F172A]">
                       {getSlotLabel(item.slot)}
                     </span>
+                    {item.sourceName && (
+                      <SourceBadge
+                        sourceType={item.sourceType}
+                        sourceName={item.sourceName}
+                        showFileName={isMultiSource}
+                        compact
+                      />
+                    )}
                     {itemOrigin === "reply" && (
                       <span className="rounded border border-[#DCE1E7] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#334155]">
                         From Reply
@@ -210,7 +233,12 @@ export function BucketSection({
                       <button
                         type="button"
                         onClick={() =>
-                          onHighlight(item.quoteSpan!, variant, itemOrigin)
+                          onHighlight(
+                            item.quoteSpan!,
+                            variant,
+                            itemOrigin,
+                            item.sourceId
+                          )
                         }
                         title="Show this quote in the client message"
                         className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors ${
@@ -313,7 +341,12 @@ export function BucketSection({
                       <blockquote
                         onClick={() => {
                           if (item.quoteSpan) {
-                            onHighlight(item.quoteSpan, variant, itemOrigin);
+                            onHighlight(
+                              item.quoteSpan,
+                              variant,
+                              itemOrigin,
+                              item.sourceId
+                            );
                           }
                         }}
                         title={
@@ -362,7 +395,12 @@ export function BucketSection({
                       <button
                         type="button"
                         onClick={() =>
-                          onHighlight(item.quoteSpan!, variant, itemOrigin)
+                          onHighlight(
+                            item.quoteSpan!,
+                            variant,
+                            itemOrigin,
+                            item.sourceId
+                          )
                         }
                         className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                           isActiveHighlight

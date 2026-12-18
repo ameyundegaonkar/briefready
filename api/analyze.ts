@@ -21,10 +21,22 @@ const PROJECT_TYPES = [
   "General Software",
 ] as const;
 
+const DISCOVERY_SOURCE_TYPES = ["email", "transcript", "spec", "note"] as const;
+
 type CoreSlot = (typeof CORE_SLOTS)[number];
 type RequirementSlot = (typeof REQUIREMENT_SLOTS)[number];
 type ProjectType = (typeof PROJECT_TYPES)[number];
+type DiscoverySourceType = (typeof DISCOVERY_SOURCE_TYPES)[number];
 type ProposedStatus = "confirmed" | "unclear";
+
+interface IncomingDiscoverySource {
+  sourceId: string;
+  label: string;
+  sourceType: DiscoverySourceType;
+  orderIndex: number;
+  createdAt?: string;
+  text: string;
+}
 
 interface RawCandidateExtraction {
   id: string;
@@ -33,12 +45,36 @@ interface RawCandidateExtraction {
   exactQuote: string;
   proposedStatus: ProposedStatus;
   clarifyingQuestion: string;
+  sourceId?: string;
 }
 
 interface RawDeliverableExtraction {
   id: string;
   item: string;
   exactQuote: string;
+  sourceId?: string;
+}
+
+interface RawAssumptionExtraction {
+  id: string;
+  statement: string;
+  exactQuote: string;
+  sourceId?: string;
+}
+
+interface RawConflictClaim {
+  sourceId: string;
+  quote: string;
+}
+
+interface RawConflictExtraction {
+  id: string;
+  topic: string;
+  slot?: RequirementSlot;
+  severity: "high" | "medium" | "low";
+  claimA: RawConflictClaim;
+  claimB: RawConflictClaim;
+  recommendedResolution: string;
 }
 
 interface RawExtractionResponse {
@@ -47,6 +83,8 @@ interface RawExtractionResponse {
   candidates: RawCandidateExtraction[];
   deliverablesChecklist: RawDeliverableExtraction[];
   detectedSlots: Record<CoreSlot, string>;
+  assumptions: RawAssumptionExtraction[];
+  conflicts: RawConflictExtraction[];
 }
 
 interface ReplyContextInput {
@@ -57,27 +95,33 @@ interface ReplyContextInput {
 }
 
 const MAX_RAW_TEXT_LENGTH = 15000;
+const MAX_MULTI_SOURCE_TOTAL_LENGTH = 30000;
+const MAX_MULTI_SOURCE_COUNT = 12;
+
 const GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-2.5-flash-lite",
   "gemini-3-flash-preview",
 ] as const;
 
-const SYSTEM_INSTRUCTION = `You are BriefReady, a strict requirements extraction engine for messy client notes, emails, Slack threads, and meeting transcripts.
+const SYSTEM_INSTRUCTION = `You are BriefReady, a strict requirements extraction engine for messy client notes, emails, Slack threads, meeting transcripts, and specification documents.
 
 CRITICAL GROUNDING RULES:
-1. Extract ONLY explicit facts directly stated in the provided rawText.
+1. Extract ONLY explicit facts directly stated in the provided text or source documents.
 2. Never infer, assume, extrapolate, or invent any unmentioned details, dates, budgets, metrics, stakeholders, or deliverables.
-3. Every "exactQuote" field and every non-empty "detectedSlots" value MUST be copied verbatim, character-for-character, from rawText (matching exact casing, punctuation, and whitespace).
-4. Preserve ALL UTF-8 currency symbols (₹, €, £, ¥, $) verbatim in every "exactQuote", "statement", and "detectedSlots" value. NEVER convert "₹" or any currency symbol into a bullet ("•") or placeholder.
-5. Dual-tag embedded audience/users: if a sentence describes a deliverable or requirement AND also embeds explicit target users/audience (for example, "built for 320 staff across Bengaluru and Hyderabad" or "for families in South Mumbai"), you MUST ALSO populate "detectedSlots.targetUsers" with that verbatim quote AND emit a candidate with slot "targetUsers" grounded in that exact quote.
-6. If a core slot (goal, deliverables, targetUsers, timeline, budget, constraints, approvalOwner) is not explicitly mentioned in rawText, its value in "detectedSlots" MUST be an empty string "".
-7. Classify "projectType" strictly as one of: "Website", "Web App", "Mobile App", "Automation Tool", or "General Software" based ONLY on explicit evidence in rawText.
-8. Evaluate clarity strictly: if a requirement relies on subjective, ambiguous, or unmeasurable wording (for example: "modern", "clean", "fast", "ASAP", "soon", "user-friendly", "scalable", "etc.", "nice", "intuitive", "roughly", "around", "similar to", "like ..."), you MUST set "proposedStatus" to "unclear" and write a concrete, targeted "clarifyingQuestion" that resolves the ambiguity.
-9. Set "proposedStatus" to "confirmed" ONLY when the statement is specific, unambiguous, and directly supported by the verbatim quote. For confirmed items, set "clarifyingQuestion" to "".
-10. For "projectTitle", provide a concise title derived strictly from what is mentioned in rawText (or "Untitled Project Brief" if no clear subject is stated).
-11. Populate "deliverablesChecklist" only with explicit tangible outputs or deliverables named in rawText, each paired with its verbatim "exactQuote".
-12. Assign unique sequential IDs such as "req-1", "req-2" for candidates and "deliv-1", "deliv-2" for deliverablesChecklist.`;
+3. Every "exactQuote", every non-empty "detectedSlots" value, every assumption "exactQuote", and every conflict claim "quote" MUST be copied verbatim, character-for-character, from its source text (matching exact casing, punctuation, and whitespace).
+4. When multiple sources are provided with "sourceId", you MUST assign each candidate, deliverable, assumption, and conflict claim the exact "sourceId" of the document containing that verbatim quote. In single-document mode without labeled sources, set "sourceId" to "src-primary".
+5. Preserve ALL UTF-8 currency symbols (₹, €, £, ¥, $) verbatim in every quote, statement, and detectedSlot value. NEVER convert "₹" or any currency symbol into a bullet ("•") or placeholder.
+6. Dual-tag embedded audience/users: if a sentence describes a deliverable or requirement AND also embeds explicit target users/audience (for example, "built for 320 staff across Bengaluru and Hyderabad" or "for families in South Mumbai"), you MUST ALSO populate "detectedSlots.targetUsers" with that verbatim quote AND emit a candidate with slot "targetUsers" grounded in that exact quote.
+7. If a core slot (goal, deliverables, targetUsers, timeline, budget, constraints, approvalOwner) is not explicitly mentioned, its value in "detectedSlots" MUST be an empty string "".
+8. Classify "projectType" strictly as one of: "Website", "Web App", "Mobile App", "Automation Tool", or "General Software" based ONLY on explicit evidence.
+9. Evaluate clarity strictly: if a requirement relies on subjective, ambiguous, or unmeasurable wording (for example: "modern", "clean", "fast", "ASAP", "soon", "user-friendly", "scalable", "etc.", "nice", "intuitive", "roughly", "around", "similar to", "like ..."), you MUST set "proposedStatus" to "unclear" and write a concrete, targeted "clarifyingQuestion" that resolves the ambiguity.
+10. Set "proposedStatus" to "confirmed" ONLY when the statement is specific, unambiguous, and directly supported by the verbatim quote. For confirmed items, set "clarifyingQuestion" to "".
+11. Extract explicit assumptions, prerequisites, or dependencies mentioned in the text into "assumptions" with verbatim "exactQuote" and "sourceId" (or return [] if none are explicitly stated).
+12. Cross-Document Conflicts: whenever multiple sources state contradictory timelines, budgets, tech stacks/integrations, onboarding flows, or scope rules, emit an item in "conflicts" identifying the "topic", "slot", "severity" ("high" | "medium" | "low"), verbatim "claimA" ({ sourceId, quote }), verbatim "claimB" ({ sourceId, quote }), and a concise "recommendedResolution". Return [] when no cross-document contradictions exist.
+13. For "projectTitle", provide a concise title derived strictly from what is mentioned (or "Untitled Project Brief" if no clear subject is stated).
+14. Populate "deliverablesChecklist" only with explicit tangible outputs or deliverables named in the text, each paired with its verbatim "exactQuote" and "sourceId".
+15. Assign unique sequential IDs such as "req-1", "req-2", "deliv-1", "assump-1", and "conflict-1".`;
 
 const RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -85,18 +129,18 @@ const RESPONSE_SCHEMA: Schema = {
     projectTitle: {
       type: Type.STRING,
       description:
-        "Short project title derived from explicit topics in rawText.",
+        "Short project title derived from explicit topics in the source text.",
     },
     projectType: {
       type: Type.STRING,
       format: "enum",
       enum: [...PROJECT_TYPES],
-      description: "Primary software/project category detected from rawText.",
+      description: "Primary software/project category detected from source text.",
     },
     candidates: {
       type: Type.ARRAY,
       description:
-        "List of extracted candidate requirements grounded verbatim in rawText.",
+        "List of extracted candidate requirements grounded verbatim in source text.",
       items: {
         type: Type.OBJECT,
         properties: {
@@ -125,12 +169,17 @@ const RESPONSE_SCHEMA: Schema = {
           exactQuote: {
             type: Type.STRING,
             description:
-              "Character-for-character verbatim substring copied from rawText.",
+              "Character-for-character verbatim substring copied from the specified sourceId.",
           },
           clarifyingQuestion: {
             type: Type.STRING,
             description:
               "Targeted question if proposedStatus is unclear; empty string if confirmed.",
+          },
+          sourceId: {
+            type: Type.STRING,
+            description:
+              "The sourceId of the document containing exactQuote (or src-primary in single-doc mode).",
           },
         },
         required: [
@@ -140,12 +189,13 @@ const RESPONSE_SCHEMA: Schema = {
           "proposedStatus",
           "exactQuote",
           "clarifyingQuestion",
+          "sourceId",
         ],
       },
     },
     deliverablesChecklist: {
       type: Type.ARRAY,
-      description: "Explicit deliverables mentioned in rawText.",
+      description: "Explicit deliverables mentioned in the source documents.",
       items: {
         type: Type.OBJECT,
         properties: {
@@ -160,16 +210,84 @@ const RESPONSE_SCHEMA: Schema = {
           exactQuote: {
             type: Type.STRING,
             description:
-              "Character-for-character verbatim substring copied from rawText.",
+              "Character-for-character verbatim substring copied from the specified sourceId.",
+          },
+          sourceId: {
+            type: Type.STRING,
+            description:
+              "The sourceId of the document containing exactQuote (or src-primary in single-doc mode).",
           },
         },
-        required: ["id", "item", "exactQuote"],
+        required: ["id", "item", "exactQuote", "sourceId"],
+      },
+    },
+    assumptions: {
+      type: Type.ARRAY,
+      description:
+        "Explicit client assumptions or prerequisites stated in the source documents.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: { type: Type.STRING },
+          statement: { type: Type.STRING },
+          exactQuote: { type: Type.STRING },
+          sourceId: { type: Type.STRING },
+        },
+        required: ["id", "statement", "exactQuote", "sourceId"],
+      },
+    },
+    conflicts: {
+      type: Type.ARRAY,
+      description:
+        "Cross-document contradictions detected between different sources.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: { type: Type.STRING },
+          topic: { type: Type.STRING },
+          slot: {
+            type: Type.STRING,
+            format: "enum",
+            enum: [...REQUIREMENT_SLOTS],
+          },
+          severity: {
+            type: Type.STRING,
+            format: "enum",
+            enum: ["high", "medium", "low"],
+          },
+          claimA: {
+            type: Type.OBJECT,
+            properties: {
+              sourceId: { type: Type.STRING },
+              quote: { type: Type.STRING },
+            },
+            required: ["sourceId", "quote"],
+          },
+          claimB: {
+            type: Type.OBJECT,
+            properties: {
+              sourceId: { type: Type.STRING },
+              quote: { type: Type.STRING },
+            },
+            required: ["sourceId", "quote"],
+          },
+          recommendedResolution: { type: Type.STRING },
+        },
+        required: [
+          "id",
+          "topic",
+          "slot",
+          "severity",
+          "claimA",
+          "claimB",
+          "recommendedResolution",
+        ],
       },
     },
     detectedSlots: {
       type: Type.OBJECT,
       description:
-        "Verbatim quote from rawText for each core slot, or empty string if unmentioned.",
+        "Verbatim quote from the source text for each core slot, or empty string if unmentioned.",
       properties: {
         goal: { type: Type.STRING },
         deliverables: { type: Type.STRING },
@@ -187,6 +305,8 @@ const RESPONSE_SCHEMA: Schema = {
     "projectType",
     "candidates",
     "deliverablesChecklist",
+    "assumptions",
+    "conflicts",
     "detectedSlots",
   ],
 };
@@ -209,8 +329,19 @@ function isProjectType(value: unknown): value is ProjectType {
   );
 }
 
+function isDiscoverySourceType(value: unknown): value is DiscoverySourceType {
+  return (
+    typeof value === "string" &&
+    (DISCOVERY_SOURCE_TYPES as readonly string[]).includes(value)
+  );
+}
+
 function isProposedStatus(value: unknown): value is ProposedStatus {
   return value === "confirmed" || value === "unclear";
+}
+
+function isConflictSeverity(value: unknown): value is "high" | "medium" | "low" {
+  return value === "high" || value === "medium" || value === "low";
 }
 
 function sanitizeIncomingText(input: string): string {
@@ -248,8 +379,47 @@ function isTransientError(err: unknown): boolean {
   );
 }
 
+function parseIncomingSources(rawSources: unknown): IncomingDiscoverySource[] {
+  if (!Array.isArray(rawSources)) return [];
+  const normalized: IncomingDiscoverySource[] = [];
+  rawSources.forEach((entry, idx) => {
+    if (!isRecord(entry)) return;
+    const text =
+      typeof entry.text === "string" ? sanitizeIncomingText(entry.text) : "";
+    if (!text.trim()) return;
+    const sourceId =
+      typeof entry.sourceId === "string" && entry.sourceId.trim()
+        ? entry.sourceId.trim()
+        : `src-${idx + 1}`;
+    const label =
+      typeof entry.label === "string" && entry.label.trim()
+        ? entry.label.trim()
+        : `Source ${idx + 1}`;
+    const sourceType: DiscoverySourceType = isDiscoverySourceType(
+      entry.sourceType
+    )
+      ? entry.sourceType
+      : "note";
+    const orderIndex =
+      typeof entry.orderIndex === "number" && Number.isFinite(entry.orderIndex)
+        ? entry.orderIndex
+        : idx;
+    normalized.push({
+      sourceId,
+      label,
+      sourceType,
+      orderIndex,
+      createdAt:
+        typeof entry.createdAt === "string" ? entry.createdAt : undefined,
+      text,
+    });
+  });
+  return normalized.sort((a, b) => a.orderIndex - b.orderIndex);
+}
+
 function parseRequestPayload(body: unknown): {
   rawText: string | null;
+  sources: IncomingDiscoverySource[];
   replyContext: ReplyContextInput | null;
 } {
   let obj: unknown = body;
@@ -257,74 +427,108 @@ function parseRequestPayload(body: unknown): {
     try {
       obj = JSON.parse(body);
     } catch {
-      return { rawText: null, replyContext: null };
+      return { rawText: null, sources: [], replyContext: null };
     }
   }
 
   if (!isRecord(obj)) {
-    return { rawText: null, replyContext: null };
+    return { rawText: null, sources: [], replyContext: null };
   }
 
+  const sources = parseIncomingSources(obj.sources);
   let rawText: string | null = null;
   if (typeof obj.rawText === "string") {
     rawText = sanitizeIncomingText(obj.rawText);
   } else if (typeof obj.text === "string") {
     rawText = sanitizeIncomingText(obj.text);
+  } else if (sources.length > 0) {
+    rawText = sources.map((s) => s.text).join("\n\n");
   }
 
   const replyContext = isRecord(obj.replyContext)
     ? (obj.replyContext as ReplyContextInput)
     : null;
 
-  return { rawText, replyContext };
+  return { rawText, sources, replyContext };
 }
 
 function buildUserContents(
   rawText: string,
+  sources: IncomingDiscoverySource[],
   replyContext: ReplyContextInput | null
 ): string {
-  if (!replyContext) {
-    return rawText;
+  if (replyContext) {
+    const openQuestions = Array.isArray(replyContext.openQuestions)
+      ? replyContext.openQuestions
+          .filter((q) => isRecord(q) && typeof q.question === "string")
+          .map(
+            (q, idx) =>
+              `${idx + 1}. [${typeof q.slot === "string" ? q.slot : "other"}] (${
+                typeof q.label === "string" ? q.label : "Open Item"
+              }) ${q.question}`
+          )
+      : [];
+
+    const existingConfirmed = Array.isArray(replyContext.existingConfirmed)
+      ? replyContext.existingConfirmed
+          .filter((c) => isRecord(c) && typeof c.statement === "string")
+          .map(
+            (c) =>
+              `- [${typeof c.slot === "string" ? c.slot : "other"}] ${c.statement}`
+          )
+      : [];
+
+    return [
+      `CLIENT FOLLOW-UP REPLY EXTRACTION MODE`,
+      `Project: ${replyContext.projectTitle ?? "Existing Brief"} (${
+        replyContext.projectType ?? "General Software"
+      })`,
+      ``,
+      `IMPORTANT: Extract ONLY claims stated in the CLIENT REPLY TEXT below. Every exactQuote and detectedSlots value MUST be copied verbatim from the CLIENT REPLY TEXT (never copy from the context sections). Map answers to the corresponding slot (budget, timeline, deliverables, targetUsers, constraints, approvalOwner, goal).`,
+      ``,
+      `v1 Unresolved Questions for Context:`,
+      openQuestions.length > 0 ? openQuestions.join("\n") : "(None)",
+      ``,
+      `v1 Existing Confirmed Items for Context:`,
+      existingConfirmed.length > 0 ? existingConfirmed.join("\n") : "(None)",
+      ``,
+      `--- BEGIN CLIENT REPLY TEXT ---`,
+      rawText,
+      `--- END CLIENT REPLY TEXT ---`,
+    ].join("\n");
   }
 
-  const openQuestions = Array.isArray(replyContext.openQuestions)
-    ? replyContext.openQuestions
-        .filter((q) => isRecord(q) && typeof q.question === "string")
-        .map(
-          (q, idx) =>
-            `${idx + 1}. [${typeof q.slot === "string" ? q.slot : "other"}] (${
-              typeof q.label === "string" ? q.label : "Open Item"
-            }) ${q.question}`
-        )
-    : [];
+  if (sources.length > 1) {
+    const blocks = sources.map(
+      (src, index) =>
+        [
+          `=== SOURCE #${index + 1} | sourceId: "${src.sourceId}" | name: "${src.label}" | type: "${src.sourceType}" ===`,
+          src.text,
+          `=== END SOURCE #${index + 1} ===`,
+        ].join("\n")
+    );
 
-  const existingConfirmed = Array.isArray(replyContext.existingConfirmed)
-    ? replyContext.existingConfirmed
-        .filter((c) => isRecord(c) && typeof c.statement === "string")
-        .map(
-          (c) =>
-            `- [${typeof c.slot === "string" ? c.slot : "other"}] ${c.statement}`
-        )
-    : [];
+    return [
+      `MULTI-SOURCE DISCOVERY WORKSPACE MODE (${sources.length} sources)`,
+      `Extract every explicit requirement, deliverable, and assumption across all sources below.`,
+      `For EVERY item, set "sourceId" to the exact sourceId where its verbatim "exactQuote" appears.`,
+      `Identify any contradictory timelines, budgets, tech stacks/integrations, onboarding modes, or deliverables across different sources and list them in "conflicts" with verbatim quotes from each source.`,
+      ``,
+      blocks.join("\n\n"),
+    ].join("\n");
+  }
 
-  return [
-    `CLIENT FOLLOW-UP REPLY EXTRACTION MODE`,
-    `Project: ${replyContext.projectTitle ?? "Existing Brief"} (${
-      replyContext.projectType ?? "General Software"
-    })`,
-    ``,
-    `IMPORTANT: Extract ONLY claims stated in the CLIENT REPLY TEXT below. Every exactQuote and detectedSlots value MUST be copied verbatim from the CLIENT REPLY TEXT (never copy from the context sections). Map answers to the corresponding slot (budget, timeline, deliverables, targetUsers, constraints, approvalOwner, goal).`,
-    ``,
-    `v1 Unresolved Questions for Context:`,
-    openQuestions.length > 0 ? openQuestions.join("\n") : "(None)",
-    ``,
-    `v1 Existing Confirmed Items for Context:`,
-    existingConfirmed.length > 0 ? existingConfirmed.join("\n") : "(None)",
-    ``,
-    `--- BEGIN CLIENT REPLY TEXT ---`,
-    rawText,
-    `--- END CLIENT REPLY TEXT ---`,
-  ].join("\n");
+  if (sources.length === 1) {
+    const src = sources[0];
+    return [
+      `SINGLE SOURCE (${src.label} | sourceId: "${src.sourceId}" | type: "${src.sourceType}")`,
+      `Set "sourceId" to "${src.sourceId}" on every extracted item.`,
+      ``,
+      src.text,
+    ].join("\n");
+  }
+
+  return rawText;
 }
 
 function normalizeCandidate(
@@ -357,6 +561,10 @@ function normalizeCandidate(
     typeof value.clarifyingQuestion === "string"
       ? value.clarifyingQuestion
       : "";
+  const sourceId =
+    typeof value.sourceId === "string" && value.sourceId.trim().length > 0
+      ? value.sourceId.trim()
+      : undefined;
 
   return {
     id,
@@ -365,6 +573,7 @@ function normalizeCandidate(
     proposedStatus,
     exactQuote,
     clarifyingQuestion,
+    sourceId,
   };
 }
 
@@ -387,8 +596,90 @@ function normalizeDeliverable(
       : `deliv-${index + 1}`;
   const exactQuote =
     typeof value.exactQuote === "string" ? value.exactQuote : "";
+  const sourceId =
+    typeof value.sourceId === "string" && value.sourceId.trim().length > 0
+      ? value.sourceId.trim()
+      : undefined;
 
-  return { id, item, exactQuote };
+  return { id, item, exactQuote, sourceId };
+}
+
+function normalizeAssumption(
+  value: unknown,
+  index: number
+): RawAssumptionExtraction | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const statement =
+    typeof value.statement === "string" ? value.statement.trim() : "";
+  if (!statement) return null;
+  const id =
+    typeof value.id === "string" && value.id.trim().length > 0
+      ? value.id.trim()
+      : `assump-${index + 1}`;
+  const exactQuote =
+    typeof value.exactQuote === "string" ? value.exactQuote : "";
+  const sourceId =
+    typeof value.sourceId === "string" && value.sourceId.trim().length > 0
+      ? value.sourceId.trim()
+      : undefined;
+  return { id, statement, exactQuote, sourceId };
+}
+
+function normalizeConflict(
+  value: unknown,
+  index: number
+): RawConflictExtraction | null {
+  if (!isRecord(value)) return null;
+  if (!isRecord(value.claimA) || !isRecord(value.claimB)) return null;
+
+  const quoteA =
+    typeof value.claimA.quote === "string" ? value.claimA.quote : "";
+  const quoteB =
+    typeof value.claimB.quote === "string" ? value.claimB.quote : "";
+  const sourceIdA =
+    typeof value.claimA.sourceId === "string"
+      ? value.claimA.sourceId.trim()
+      : "";
+  const sourceIdB =
+    typeof value.claimB.sourceId === "string"
+      ? value.claimB.sourceId.trim()
+      : "";
+
+  if (!quoteA.trim() || !quoteB.trim() || !sourceIdA || !sourceIdB) {
+    return null;
+  }
+
+  const id =
+    typeof value.id === "string" && value.id.trim().length > 0
+      ? value.id.trim()
+      : `conflict-${index + 1}`;
+  const topic =
+    typeof value.topic === "string" && value.topic.trim().length > 0
+      ? value.topic.trim()
+      : "Scope Conflict";
+  const slot: RequirementSlot | undefined = isRequirementSlot(value.slot)
+    ? value.slot
+    : undefined;
+  const severity = isConflictSeverity(value.severity)
+    ? value.severity
+    : "medium";
+  const recommendedResolution =
+    typeof value.recommendedResolution === "string" &&
+    value.recommendedResolution.trim().length > 0
+      ? value.recommendedResolution.trim()
+      : "Confirm which source takes precedence with the client.";
+
+  return {
+    id,
+    topic,
+    slot,
+    severity,
+    claimA: { sourceId: sourceIdA, quote: quoteA },
+    claimB: { sourceId: sourceIdB, quote: quoteB },
+    recommendedResolution,
+  };
 }
 
 function normalizeDetectedSlots(value: unknown): Record<CoreSlot, string> {
@@ -429,6 +720,10 @@ function parseAndValidateExtraction(text: string): RawExtractionResponse {
   const rawDeliverables = Array.isArray(parsed.deliverablesChecklist)
     ? parsed.deliverablesChecklist
     : [];
+  const rawAssumptions = Array.isArray(parsed.assumptions)
+    ? parsed.assumptions
+    : [];
+  const rawConflicts = Array.isArray(parsed.conflicts) ? parsed.conflicts : [];
 
   return {
     projectTitle,
@@ -439,6 +734,12 @@ function parseAndValidateExtraction(text: string): RawExtractionResponse {
     deliverablesChecklist: rawDeliverables
       .map(normalizeDeliverable)
       .filter((item): item is RawDeliverableExtraction => item !== null),
+    assumptions: rawAssumptions
+      .map(normalizeAssumption)
+      .filter((item): item is RawAssumptionExtraction => item !== null),
+    conflicts: rawConflicts
+      .map(normalizeConflict)
+      .filter((item): item is RawConflictExtraction => item !== null),
     detectedSlots: normalizeDetectedSlots(parsed.detectedSlots),
   };
 }
@@ -450,14 +751,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(405).json({ error: "Method not allowed. Use POST." });
     }
 
-    const { rawText, replyContext } = parseRequestPayload(req.body);
-    if (rawText === null || rawText.trim().length === 0) {
+    const { rawText, sources, replyContext } = parseRequestPayload(req.body);
+    const hasMultiSources = sources.length > 0;
+
+    if (!hasMultiSources && (rawText === null || rawText.trim().length === 0)) {
       return res.status(400).json({
-        error: "Request body must include a non-empty 'rawText' string.",
+        error: "Request body must include a non-empty 'rawText' string or 'sources' array.",
       });
     }
 
-    if (rawText.length > MAX_RAW_TEXT_LENGTH) {
+    if (sources.length > MAX_MULTI_SOURCE_COUNT) {
+      return res.status(400).json({
+        error: `Too many sources provided (maximum ${MAX_MULTI_SOURCE_COUNT} sources per analysis).`,
+      });
+    }
+
+    if (hasMultiSources) {
+      const totalChars = sources.reduce((sum, src) => sum + src.text.length, 0);
+      if (totalChars > MAX_MULTI_SOURCE_TOTAL_LENGTH) {
+        return res.status(400).json({
+          error: `Combined sources exceed maximum length of ${MAX_MULTI_SOURCE_TOTAL_LENGTH} characters.`,
+        });
+      }
+    } else if (rawText && rawText.length > MAX_RAW_TEXT_LENGTH) {
       return res.status(400).json({
         error: `rawText exceeds maximum length of ${MAX_RAW_TEXT_LENGTH} characters.`,
       });
@@ -471,7 +787,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const ai = new GoogleGenAI({ apiKey });
-    const contents = buildUserContents(rawText, replyContext);
+    const contents = buildUserContents(rawText ?? "", sources, replyContext);
     let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null =
       null;
     let lastError: unknown = null;

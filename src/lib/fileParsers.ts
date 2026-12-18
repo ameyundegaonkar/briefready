@@ -1,9 +1,12 @@
+import type { DiscoverySourceType } from "../types/brief";
+
 export type SupportedFileType = "txt" | "eml" | "pdf";
 
 export interface ParsedBriefFile {
   text: string;
   fileName: string;
   fileType: SupportedFileType;
+  inferredSourceType: DiscoverySourceType;
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -265,6 +268,33 @@ export async function parsePdfFile(file: File): Promise<string> {
   return normalizePdfLigatures(normalizeLineEndings(pageTexts.join("\n\n")));
 }
 
+export function inferSourceTypeFromFile(
+  fileType: SupportedFileType,
+  fileName: string,
+  text: string
+): DiscoverySourceType {
+  if (fileType === "eml") return "email";
+  if (fileType === "pdf") return "spec";
+  const lowerName = fileName.toLowerCase();
+  if (
+    lowerName.includes("transcript") ||
+    lowerName.includes("call") ||
+    lowerName.includes("meeting") ||
+    /\[\d{1,2}:\d{2}\b|\bSpeaker\s+\d+:|^(?:Priya|Arjun|Client|Founder):/im.test(
+      text
+    )
+  ) {
+    return "transcript";
+  }
+  if (lowerName.includes("spec") || lowerName.includes("prd")) {
+    return "spec";
+  }
+  if (lowerName.includes("email")) {
+    return "email";
+  }
+  return "note";
+}
+
 export async function parseBriefFile(file: File): Promise<ParsedBriefFile> {
   if (file.size > MAX_FILE_BYTES) {
     throw new Error("File exceeds the 10 MB upload limit.");
@@ -273,18 +303,56 @@ export async function parseBriefFile(file: File): Promise<ParsedBriefFile> {
   const lowerName = file.name.toLowerCase();
   if (lowerName.endsWith(".txt")) {
     const text = await parseTxtFile(file);
-    return { text, fileName: file.name, fileType: "txt" };
+    return {
+      text,
+      fileName: file.name,
+      fileType: "txt",
+      inferredSourceType: inferSourceTypeFromFile("txt", file.name, text),
+    };
   }
   if (lowerName.endsWith(".eml")) {
     const text = await parseEmlFile(file);
-    return { text, fileName: file.name, fileType: "eml" };
+    return {
+      text,
+      fileName: file.name,
+      fileType: "eml",
+      inferredSourceType: "email",
+    };
   }
   if (lowerName.endsWith(".pdf")) {
     const text = await parsePdfFile(file);
-    return { text, fileName: file.name, fileType: "pdf" };
+    return {
+      text,
+      fileName: file.name,
+      fileType: "pdf",
+      inferredSourceType: "spec",
+    };
   }
 
   throw new Error(
     "Unsupported file type. Please upload a .txt, .eml, or .pdf file."
   );
+}
+
+export async function parseBriefFiles(files: File[]): Promise<{
+  parsed: ParsedBriefFile[];
+  errors: Array<{ fileName: string; message: string }>;
+}> {
+  const parsed: ParsedBriefFile[] = [];
+  const errors: Array<{ fileName: string; message: string }> = [];
+
+  for (const file of files) {
+    try {
+      const result = await parseBriefFile(file);
+      parsed.push(result);
+    } catch (err) {
+      errors.push({
+        fileName: file.name,
+        message:
+          err instanceof Error ? err.message : `Unable to read "${file.name}".`,
+      });
+    }
+  }
+
+  return { parsed, errors };
 }

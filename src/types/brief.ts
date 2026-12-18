@@ -49,9 +49,32 @@ export const CORE_SLOT_LABELS: Record<CoreSlot, string> = {
   approvalOwner: "Final Approval Owner",
 };
 
+export type DiscoverySourceType = "email" | "transcript" | "spec" | "note";
+
+export const DISCOVERY_SOURCE_TYPE_LABELS: Record<DiscoverySourceType, string> = {
+  email: "Email",
+  transcript: "Transcript",
+  spec: "PDF Spec",
+  note: "Note",
+};
+
+export interface DiscoverySource {
+  sourceId: string;
+  label: string;
+  sourceType: DiscoverySourceType;
+  orderIndex: number;
+  createdAt: string;
+  text: string;
+}
+
 export type QuoteSpan = {
   start: number;
   end: number;
+};
+
+export type SourceCharOffsets = {
+  startChar: number;
+  endChar: number;
 };
 
 export type ProposedStatus = "confirmed" | "unclear";
@@ -65,12 +88,36 @@ export interface RawCandidateExtraction {
   proposedStatus: ProposedStatus;
   exactQuote: string;
   clarifyingQuestion: string;
+  sourceId?: string;
 }
 
 export interface RawDeliverableExtraction {
   id: string;
   item: string;
   exactQuote: string;
+  sourceId?: string;
+}
+
+export interface RawAssumptionExtraction {
+  id: string;
+  statement: string;
+  exactQuote: string;
+  sourceId?: string;
+}
+
+export interface RawConflictClaim {
+  sourceId: string;
+  quote: string;
+}
+
+export interface RawConflictExtraction {
+  id: string;
+  topic: string;
+  slot?: RequirementSlot;
+  severity: "high" | "medium" | "low";
+  claimA: RawConflictClaim;
+  claimB: RawConflictClaim;
+  recommendedResolution: string;
 }
 
 export interface RawExtractionResponse {
@@ -79,6 +126,8 @@ export interface RawExtractionResponse {
   candidates: RawCandidateExtraction[];
   deliverablesChecklist: RawDeliverableExtraction[];
   detectedSlots: Record<CoreSlot, string>;
+  assumptions?: RawAssumptionExtraction[];
+  conflicts?: RawConflictExtraction[];
 }
 
 export interface VerifiedRequirement {
@@ -93,6 +142,27 @@ export interface VerifiedRequirement {
   clarifyingQuestion: string;
   userResolution?: string;
   sourceOrigin?: SourceOrigin;
+  sourceId?: string;
+  sourceName?: string;
+  sourceType?: DiscoverySourceType;
+  startChar?: number | null;
+  endChar?: number | null;
+  supersededByConflictId?: string;
+}
+
+export interface VerifiedAssumption {
+  id: string;
+  statement: string;
+  exactQuote: string;
+  quoteSpan: QuoteSpan | null;
+  isQuoteVerified: boolean;
+  verificationBadge: string;
+  sourceOrigin?: SourceOrigin;
+  sourceId?: string;
+  sourceName?: string;
+  sourceType?: DiscoverySourceType;
+  startChar?: number | null;
+  endChar?: number | null;
 }
 
 export interface MissingSlotItem {
@@ -104,6 +174,11 @@ export interface MissingSlotItem {
   userAnswer?: string;
   replyQuote?: string;
   replySpan?: QuoteSpan | null;
+  sourceId?: string;
+  sourceName?: string;
+  sourceType?: DiscoverySourceType;
+  startChar?: number | null;
+  endChar?: number | null;
 }
 
 export interface DeliverableItem {
@@ -115,12 +190,45 @@ export interface DeliverableItem {
   verificationBadge: string;
   checked: boolean;
   sourceOrigin?: SourceOrigin;
+  sourceId?: string;
+  sourceName?: string;
+  sourceType?: DiscoverySourceType;
+  startChar?: number | null;
+  endChar?: number | null;
 }
 
 export interface VerifiedSlotDetection {
   exactQuote: string;
   quoteSpan: QuoteSpan | null;
   verified: boolean;
+  sourceId?: string;
+  sourceName?: string;
+  sourceType?: DiscoverySourceType;
+  startChar?: number | null;
+  endChar?: number | null;
+}
+
+export interface ConflictClaim {
+  sourceId: string;
+  sourceName: string;
+  sourceType: DiscoverySourceType;
+  quote: string;
+  offsets: SourceCharOffsets | null;
+  summary?: string;
+}
+
+export type ConflictResolutionStatus = "unresolved" | "accepted_a" | "accepted_b";
+
+export interface CrossDocumentConflict {
+  id: string;
+  topic: string;
+  slot?: RequirementSlot;
+  severity: "high" | "medium" | "low";
+  claimA: ConflictClaim;
+  claimB: ConflictClaim;
+  recommendedResolution: string;
+  supersededSourceId: string | null;
+  resolutionStatus?: ConflictResolutionStatus;
 }
 
 export interface CustomQuestionItem {
@@ -137,6 +245,11 @@ export interface DomainCheckItem {
   evidenceQuote: string;
   quoteSpan: QuoteSpan | null;
   userAnswer?: string;
+  sourceId?: string;
+  sourceName?: string;
+  sourceType?: DiscoverySourceType;
+  startChar?: number | null;
+  endChar?: number | null;
 }
 
 export interface QuestionBuilderConfig {
@@ -149,8 +262,11 @@ export interface VerifiedBrief {
   projectType?: ProjectType;
   projectTypeOverridden?: boolean;
   rawText: string;
+  sources?: DiscoverySource[];
   requirements: VerifiedRequirement[];
   deliverables: DeliverableItem[];
+  assumptions?: VerifiedAssumption[];
+  conflicts?: CrossDocumentConflict[];
   missingSlots: MissingSlotItem[];
   detectedSlots: Record<CoreSlot, VerifiedSlotDetection>;
   domainChecks?: DomainCheckItem[];

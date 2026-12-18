@@ -1,3 +1,5 @@
+import type { DiscoverySource } from "../types/brief";
+
 export interface SamplePreset {
   id: string;
   label: string;
@@ -5,6 +7,13 @@ export interface SamplePreset {
   sourceType: "Call Notes" | "WhatsApp Chat" | "Client Email";
   description: string;
   rawText: string;
+}
+
+export interface MultiSourceSamplePreset {
+  id: string;
+  label: string;
+  description: string;
+  sources: DiscoverySource[];
 }
 
 export const WORKSPACE_SCENARIOS: readonly SamplePreset[] = [
@@ -95,3 +104,58 @@ We need an automated Ops Sync Bot to stop our sales reps from manually copying T
 
 export const SAMPLE_PRESETS: readonly SamplePreset[] =
   WORKSPACE_SCENARIOS.slice(0, 3);
+
+export const MULTI_DOC_CONFLICT_PRESET: MultiSourceSamplePreset = {
+  id: "multi-doc-swiftcart-conflict",
+  label: "Load Multi-Doc Conflict Sample",
+  description:
+    "3 discovery sources (Client Email, Call Transcript, PDF Spec) with cross-document contradictions on deadline, payment gateway, onboarding model, and budget.",
+  sources: [
+    {
+      sourceId: "src-email-swiftcart",
+      label: "Client Kickoff Email.eml",
+      sourceType: "email",
+      orderIndex: 0,
+      createdAt: "2026-12-18T09:15:00.000Z",
+      text: `Subject: SwiftCart Wholesale Order Hub — Kickoff Scope
+From: Priya Sharma <priya@swiftcartretail.in>
+Date: Mon, 15 Dec 2026 09:15:00 +0530
+
+Hi team,
+
+Excited to kick off the SwiftCart Wholesale Order Hub web app!
+- Primary goal: Consolidate distributor bulk orders and automated GST invoicing for 420 regional B2B retail partners.
+- Launch deadline: We must launch the MVP within 3 weeks (by Jan 15) for our annual distributor summit.
+- Payments: Use Razorpay exclusively for all UPI, netbanking, and card settlements.
+- Budget & Sign-off: ₹2,50,000 fixed MVP budget approved; Priya Sharma owns commercial budget sign-off.`,
+    },
+    {
+      sourceId: "src-transcript-swiftcart",
+      label: "Discovery Call Transcript.txt",
+      sourceType: "transcript",
+      orderIndex: 1,
+      createdAt: "2026-12-18T11:30:00.000Z",
+      text: `Call Transcript — SwiftCart Discovery (Priya Sharma & Arjun Mehta, Tech Lead)
+
+[00:04:12] Priya: Our primary users are 420 regional distributors across West and South India placing repeat weekly restock orders.
+[00:09:40] Arjun: Key workflows needed in Phase 1: CSV bulk order import, distributor price-tier catalog, and WhatsApp dispatch alerts.
+[00:14:05] Priya: Keep access simple: Invite-only onboarding handled by internal ops team—no public self-signup flow.
+[00:18:22] Arjun: For technical architecture and QA releases, Arjun Mehta handles technical architecture sign-off.`,
+    },
+    {
+      sourceId: "src-spec-swiftcart",
+      label: "Reference Requirements Spec.pdf",
+      sourceType: "spec",
+      orderIndex: 2,
+      createdAt: "2026-12-18T14:45:00.000Z",
+      text: `SwiftCart Wholesale Portal — Reference Requirements Spec (v1.2)
+
+1. Delivery Schedule: Phase 1 production release requires a 6-week delivery cycle ending Feb 5.
+2. Payment Infrastructure: All marketplace payouts and card billing must integrate with Stripe Connect (no Razorpay dependency).
+3. Onboarding Scope: Public self-serve distributor registration with automated GST KYC verification.
+4. Technical Constraints: Must run on PostgreSQL + Next.js with role-based access control and < 2s p95 page loads.
+5. Budget Ceiling: Approved ceiling up to ₹3,20,000 if Stripe Connect and GST KYC automation are included.
+6. Client Prerequisite: Client provides sandbox payment API credentials and historical SKU CSV at kickoff.`,
+    },
+  ],
+};

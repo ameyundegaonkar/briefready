@@ -7,19 +7,39 @@ import {
   Eraser,
   FileUp,
   Highlighter,
+  Layers,
   Loader2,
   PencilLine,
+  Plus,
   Scissors,
   ScanSearch,
   Upload,
   X,
 } from "lucide-react";
-import { normalizeLineEndings, parseBriefFile } from "../lib/fileParsers";
+import {
+  inferSourceTypeFromFile,
+  normalizeLineEndings,
+  parseBriefFile,
+  parseBriefFiles,
+} from "../lib/fileParsers";
 import { MAX_BRIEF_CHARS } from "../lib/inputGuard";
-import { WORKSPACE_SCENARIOS, type SamplePreset } from "../lib/presets";
-import type { QuoteSpan, SourceOrigin, VerifiedBrief } from "../types/brief";
+import {
+  MULTI_DOC_CONFLICT_PRESET,
+  WORKSPACE_SCENARIOS,
+  type SamplePreset,
+} from "../lib/presets";
+import {
+  DISCOVERY_SOURCE_TYPE_LABELS,
+  type DiscoverySource,
+  type DiscoverySourceType,
+  type QuoteSpan,
+  type SourceOrigin,
+  type VerifiedBrief,
+} from "../types/brief";
+import { getSourceBadgeStyle, SourceBadge } from "./SourceBadge";
 
 export const MAX_INPUT_CHARS = MAX_BRIEF_CHARS;
+export const MAX_MULTI_SOURCE_CHARS = 30000;
 
 export type HighlightTone = "confirmed" | "unclear";
 
@@ -32,9 +52,16 @@ const SCENARIO_DISPLAY_LABELS: Record<string, string> = {
 };
 
 const INLINE_STAGES = [
-  "1. Reading message",
+  "1. Reading sources",
   "2. Checking exact quotes",
-  "3. Finding missing details",
+  "3. Reconciling conflicts",
+] as const;
+
+const SOURCE_TYPES: readonly DiscoverySourceType[] = [
+  "email",
+  "transcript",
+  "spec",
+  "note",
 ] as const;
 
 interface GroundedSpanItem {
@@ -54,6 +81,8 @@ interface TextSegment {
 interface InputPaneProps {
   rawText: string;
   replyText: string | null;
+  sources: DiscoverySource[];
+  activeSourceId: string | null;
   verifiedBrief: VerifiedBrief | null;
   viewMode: "edit" | "grounding";
   activeSourceOrigin: SourceOrigin;
@@ -65,6 +94,8 @@ interface InputPaneProps {
   error: string | null;
   preflightNotice: string | null;
   onChangeRawText: (value: string) => void;
+  onChangeSources: (nextSources: DiscoverySource[]) => void;
+  onSelectActiveSourceId: (sourceId: string | null) => void;
   onChangeViewMode: (mode: "edit" | "grounding") => void;
   onChangeSourceOrigin: (origin: SourceOrigin) => void;
   onClearHighlight: () => void;
@@ -72,9 +103,11 @@ interface InputPaneProps {
     cardId: string,
     span: QuoteSpan,
     tone: HighlightTone,
-    origin: SourceOrigin
+    origin: SourceOrigin,
+    sourceId?: string
   ) => void;
   onSelectPreset: (preset: SamplePreset) => void;
+  onSelectMultiDocPreset: () => void;
   onPasteFromClipboard: () => void;
   onClearInput: () => void;
   onTrimToLimit: () => void;
@@ -141,9 +174,15 @@ function buildSourceSegments(
   return segments;
 }
 
+function createSourceId(prefix = "src"): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export function InputPane({
   rawText,
   replyText,
+  sources,
+  activeSourceId,
   verifiedBrief,
   viewMode,
   activeSourceOrigin,
@@ -155,11 +194,14 @@ export function InputPane({
   error,
   preflightNotice,
   onChangeRawText,
+  onChangeSources,
+  onSelectActiveSourceId,
   onChangeViewMode,
   onChangeSourceOrigin,
   onClearHighlight,
   onSelectSourceQuote,
   onSelectPreset,
+  onSelectMultiDocPreset,
   onPasteFromClipboard,
   onClearInput,
   onTrimToLimit,
@@ -178,6 +220,13 @@ export function InputPane({
   const [fileError, setFileError] = useState<string | null>(null);
   const [inlineStageIndex, setInlineStageIndex] = useState(0);
   const [isAnalyzePulsing, setIsAnalyzePulsing] = useState(false);
+
+  // Add text block composer (used when queuing multiple pasted snippets)
+  const [isAddingTextSource, setIsAddingTextSource] = useState(false);
+  const [newSourceLabel, setNewSourceLabel] = useState("");
+  const [newSourceType, setNewSourceType] =
+    useState<DiscoverySourceType>("note");
+  const [newSourceText, setNewSourceText] = useState("");
 
   useEffect(() => {
     if (samplePulseTick === 0) return;
@@ -208,7 +257,13 @@ export function InputPane({
         block: "center",
       });
     }
-  }, [viewMode, activeSpan, activeHighlightTick, activeSourceOrigin]);
+  }, [
+    viewMode,
+    activeSpan,
+    activeHighlightTick,
+    activeSourceOrigin,
+    activeSourceId,
+  ]);
 
   useEffect(() => {
     if (viewMode === "edit" && focusTextareaOnEditRef.current) {
@@ -217,21 +272,102 @@ export function InputPane({
     }
   }, [viewMode]);
 
+  const isMultiSourceQueue = sources.length > 0;
+  const selectedQueuedSource = useMemo(() => {
+    if (sources.length === 0) return null;
+    return (
+      sources.find((s) => s.sourceId === activeSourceId) ?? sources[0] ?? null
+    );
+  }, [sources, activeSourceId]);
+
+  const isMultiDocSampleActive = useMemo(() => {
+    if (sources.length !== MULTI_DOC_CONFLICT_PRESET.sources.length) {
+      return false;
+    }
+    return MULTI_DOC_CONFLICT_PRESET.sources.every(
+      (p, idx) => sources[idx]?.text === p.text
+    );
+  }, [sources]);
+
   const handleReturnToEdit = () => {
     focusTextareaOnEditRef.current = true;
     onChangeViewMode("edit");
   };
 
-  const handleFileUpload = async (file: File) => {
-    if (isAnalyzing) return;
+  const handleFilesUpload = async (files: File[]) => {
+    if (isAnalyzing || files.length === 0) return;
     setFileError(null);
     setIsParsingFile(true);
+
     try {
-      const parsed = await parseBriefFile(file);
-      onChangeRawText(parsed.text);
+      // Single-file fast path when queue is empty and editor is blank (100% single-file compatible)
+      if (
+        files.length === 1 &&
+        sources.length === 0 &&
+        rawText.trim().length === 0
+      ) {
+        const parsed = await parseBriefFile(files[0]);
+        onChangeRawText(parsed.text);
+        onChangeViewMode("edit");
+        setUploadedFileName(parsed.fileName);
+        onNotify(`Loaded ${parsed.fileName} (${parsed.fileType.toUpperCase()})`);
+        return;
+      }
+
+      const { parsed, errors } = await parseBriefFiles(files);
+      if (errors.length > 0) {
+        setFileError(
+          errors.map((e) => `${e.fileName}: ${e.message}`).join(" | ")
+        );
+      }
+      if (parsed.length === 0) {
+        return;
+      }
+
+      const nextQueue: DiscoverySource[] = [...sources];
+      // Promote existing single-doc text into Source #1 before appending
+      if (nextQueue.length === 0 && rawText.trim().length > 0) {
+        const existingLabel = uploadedFileName || "Client Message";
+        const extType = uploadedFileName?.toLowerCase().endsWith(".eml")
+          ? "eml"
+          : uploadedFileName?.toLowerCase().endsWith(".pdf")
+            ? "pdf"
+            : "txt";
+        nextQueue.push({
+          sourceId: createSourceId("src"),
+          label: existingLabel,
+          sourceType: inferSourceTypeFromFile(extType, existingLabel, rawText),
+          orderIndex: 0,
+          createdAt: new Date().toISOString(),
+          text: normalizeLineEndings(rawText),
+        });
+      }
+
+      let lastAddedId: string | null = null;
+      for (const item of parsed) {
+        const id = createSourceId("src");
+        nextQueue.push({
+          sourceId: id,
+          label: item.fileName,
+          sourceType: item.inferredSourceType,
+          orderIndex: nextQueue.length,
+          createdAt: new Date().toISOString(),
+          text: item.text,
+        });
+        lastAddedId = id;
+      }
+
+      onChangeSources(nextQueue);
+      if (lastAddedId) {
+        onSelectActiveSourceId(lastAddedId);
+      }
+      setUploadedFileName(null);
       onChangeViewMode("edit");
-      setUploadedFileName(parsed.fileName);
-      onNotify(`Loaded ${parsed.fileName} (${parsed.fileType.toUpperCase()})`);
+      onNotify(
+        `Added ${parsed.length} ${
+          parsed.length === 1 ? "source" : "sources"
+        } to discovery queue`
+      );
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Unable to read uploaded file.";
@@ -241,20 +377,134 @@ export function InputPane({
     }
   };
 
-  const charCount = rawText.length;
-  const wordCount = rawText.trim() ? rawText.trim().split(/\s+/).length : 0;
-  const isOverLimit = charCount > MAX_INPUT_CHARS;
-  const isEmpty = rawText.trim().length === 0;
+  const handleOpenAddTextSource = () => {
+    setIsAddingTextSource((prev) => !prev);
+    if (!newSourceLabel) {
+      setNewSourceLabel(`Client Note ${sources.length + (rawText.trim() && sources.length === 0 ? 2 : 1)}`);
+    }
+  };
+
+  const handleConfirmAddTextSource = () => {
+    const trimmedText = normalizeLineEndings(newSourceText).trim();
+    if (!trimmedText) return;
+
+    const nextQueue: DiscoverySource[] = [...sources];
+    if (nextQueue.length === 0 && rawText.trim().length > 0) {
+      const existingLabel = uploadedFileName || "Client Message";
+      nextQueue.push({
+        sourceId: createSourceId("src"),
+        label: existingLabel,
+        sourceType: inferSourceTypeFromFile("txt", existingLabel, rawText),
+        orderIndex: 0,
+        createdAt: new Date().toISOString(),
+        text: normalizeLineEndings(rawText),
+      });
+    }
+
+    const newId = createSourceId("src");
+    nextQueue.push({
+      sourceId: newId,
+      label: newSourceLabel.trim() || `Client Note ${nextQueue.length + 1}`,
+      sourceType: newSourceType,
+      orderIndex: nextQueue.length,
+      createdAt: new Date().toISOString(),
+      text: normalizeLineEndings(newSourceText),
+    });
+
+    onChangeSources(nextQueue);
+    onSelectActiveSourceId(newId);
+    setUploadedFileName(null);
+    setNewSourceText("");
+    setNewSourceLabel("");
+    setIsAddingTextSource(false);
+    onNotify(`Added "${nextQueue[nextQueue.length - 1].label}" to queue`);
+  };
+
+  const handleRemoveQueuedSource = (sourceId: string) => {
+    const remaining = sources
+      .filter((s) => s.sourceId !== sourceId)
+      .map((s, idx) => ({ ...s, orderIndex: idx }));
+    onChangeSources(remaining);
+    if (remaining.length === 0) {
+      onSelectActiveSourceId(null);
+      onChangeRawText("");
+    } else if (activeSourceId === sourceId) {
+      onSelectActiveSourceId(remaining[0].sourceId);
+    }
+  };
+
+  const handleUpdateQueuedSourceType = (
+    sourceId: string,
+    nextType: DiscoverySourceType
+  ) => {
+    onChangeSources(
+      sources.map((s) =>
+        s.sourceId === sourceId ? { ...s, sourceType: nextType } : s
+      )
+    );
+  };
+
+  const handleUpdateQueuedSourceText = (sourceId: string, nextText: string) => {
+    onChangeSources(
+      sources.map((s) =>
+        s.sourceId === sourceId ? { ...s, text: nextText } : s
+      )
+    );
+  };
+
+  const totalQueueChars = sources.reduce((sum, s) => sum + s.text.length, 0);
+  const charCount = isMultiSourceQueue ? totalQueueChars : rawText.length;
+  const activeMaxChars = isMultiSourceQueue
+    ? MAX_MULTI_SOURCE_CHARS
+    : MAX_INPUT_CHARS;
+  const wordCount = isMultiSourceQueue
+    ? sources
+        .map((s) => s.text)
+        .join(" ")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length
+    : rawText.trim()
+      ? rawText.trim().split(/\s+/).length
+      : 0;
+
+  const isOverLimit = charCount > activeMaxChars;
+  const isEmpty = isMultiSourceQueue
+    ? sources.every((s) => s.text.trim().length === 0)
+    : rawText.trim().length === 0;
   const canAnalyze = !isAnalyzing && !isParsingFile && !isEmpty && !isOverLimit;
 
+  // Resolve which document text is shown in Grounding view
+  const verifiedSources = verifiedBrief?.sources ?? [];
+  const hasMultipleVerifiedSources = verifiedSources.length > 1;
   const isViewingReply =
     activeSourceOrigin === "reply" && replyText !== null && replyText.length > 0;
+
+  const activeVerifiedSource: DiscoverySource | null = useMemo(() => {
+    if (isViewingReply) return null;
+    if (verifiedSources.length > 0) {
+      return (
+        verifiedSources.find((s) => s.sourceId === activeSourceId) ??
+        verifiedSources[0] ??
+        null
+      );
+    }
+    return null;
+  }, [isViewingReply, verifiedSources, activeSourceId]);
+
   const sourceText = isViewingReply
     ? replyText
-    : (verifiedBrief?.rawText ?? rawText);
+    : activeVerifiedSource
+      ? activeVerifiedSource.text
+      : selectedQueuedSource
+        ? selectedQueuedSource.text
+        : (verifiedBrief?.rawText ?? rawText);
+
   const isSourceStale =
     !isViewingReply &&
+    !isMultiSourceQueue &&
     verifiedBrief !== null &&
+    !(verifiedBrief.sources && verifiedBrief.sources.length > 1) &&
     rawText !== verifiedBrief.rawText;
 
   const hasValidSpan =
@@ -267,10 +517,19 @@ export function InputPane({
     if (!verifiedBrief) return [];
     const len = sourceText.length;
     const list: GroundedSpanItem[] = [];
+    const currentSourceId = activeVerifiedSource?.sourceId;
 
     for (const req of verifiedBrief.requirements) {
       const reqOrigin: SourceOrigin = req.sourceOrigin ?? "initial";
       if (reqOrigin !== activeSourceOrigin) continue;
+      if (
+        !isViewingReply &&
+        currentSourceId &&
+        req.sourceId &&
+        req.sourceId !== currentSourceId
+      ) {
+        continue;
+      }
       if (
         req.quoteSpan &&
         req.quoteSpan.start >= 0 &&
@@ -290,6 +549,14 @@ export function InputPane({
       const delivOrigin: SourceOrigin = deliv.sourceOrigin ?? "initial";
       if (delivOrigin !== activeSourceOrigin) continue;
       if (
+        !isViewingReply &&
+        currentSourceId &&
+        deliv.sourceId &&
+        deliv.sourceId !== currentSourceId
+      ) {
+        continue;
+      }
+      if (
         deliv.quoteSpan &&
         deliv.quoteSpan.start >= 0 &&
         deliv.quoteSpan.end <= len &&
@@ -304,8 +571,40 @@ export function InputPane({
       }
     }
 
+    for (const assump of verifiedBrief.assumptions ?? []) {
+      const assumpOrigin: SourceOrigin = assump.sourceOrigin ?? "initial";
+      if (assumpOrigin !== activeSourceOrigin) continue;
+      if (
+        !isViewingReply &&
+        currentSourceId &&
+        assump.sourceId &&
+        assump.sourceId !== currentSourceId
+      ) {
+        continue;
+      }
+      if (
+        assump.quoteSpan &&
+        assump.quoteSpan.start >= 0 &&
+        assump.quoteSpan.end <= len &&
+        assump.quoteSpan.start < assump.quoteSpan.end
+      ) {
+        list.push({
+          cardId: `assump-${assump.id}`,
+          span: assump.quoteSpan,
+          tone: assump.isQuoteVerified ? "confirmed" : "unclear",
+          label: assump.statement,
+        });
+      }
+    }
+
     return list;
-  }, [verifiedBrief, sourceText, activeSourceOrigin]);
+  }, [
+    verifiedBrief,
+    sourceText,
+    activeSourceOrigin,
+    activeVerifiedSource,
+    isViewingReply,
+  ]);
 
   const verifiedQuotesCount = useMemo(() => {
     if (!verifiedBrief) return 0;
@@ -315,7 +614,10 @@ export function InputPane({
     const delivCount = verifiedBrief.deliverables.filter(
       (d) => d.quoteSpan !== null
     ).length;
-    return reqCount + delivCount;
+    const assumpCount = (verifiedBrief.assumptions ?? []).filter(
+      (a) => a.quoteSpan !== null
+    ).length;
+    return reqCount + delivCount + assumpCount;
   }, [verifiedBrief]);
 
   const segments = useMemo(
@@ -324,6 +626,9 @@ export function InputPane({
   );
 
   let attachedActiveRef = false;
+  const activeEditorValue = selectedQueuedSource
+    ? selectedQueuedSource.text
+    : rawText;
 
   return (
     <section
@@ -336,8 +641,8 @@ export function InputPane({
         e.preventDefault();
         setIsDraggingOver(false);
         if (isAnalyzing) return;
-        const file = e.dataTransfer.files?.[0];
-        if (file) void handleFileUpload(file);
+        const droppedFiles = Array.from(e.dataTransfer.files ?? []);
+        if (droppedFiles.length > 0) void handleFilesUpload(droppedFiles);
       }}
       className={`flex flex-col rounded-xl border bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors lg:sticky lg:top-[76px] lg:min-h-[620px] lg:max-h-[calc(100vh-5.75rem)] ${
         isDraggingOver ? "border-[#0F172A] ring-1 ring-[#0F172A]" : "border-[#DCE1E7]"
@@ -348,40 +653,66 @@ export function InputPane({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="text-sm font-semibold tracking-tight text-[#0F172A]">
-              Client Message or Notes
+              {isMultiSourceQueue
+                ? "Discovery Sources"
+                : "Client Message or Notes"}
             </h2>
-            {uploadedFileName && (
-              <span className="max-w-[140px] truncate rounded border border-[#DCE1E7] bg-[#F4F6F9] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#334155]">
-                {uploadedFileName}
+            {isMultiSourceQueue ? (
+              <span className="rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0F172A]">
+                {sources.length} queued
               </span>
+            ) : (
+              uploadedFileName && (
+                <span className="max-w-[140px] truncate rounded border border-[#DCE1E7] bg-[#F4F6F9] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#334155]">
+                  {uploadedFileName}
+                </span>
+              )
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {!isMultiSourceQueue && (
+              <button
+                type="button"
+                disabled={isAnalyzing || isParsingFile}
+                onClick={onPasteFromClipboard}
+                title="Paste raw client text from clipboard"
+                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+              >
+                <ClipboardPaste className="h-3 w-3 text-[#334155]" />
+                <span>Paste</span>
+              </button>
+            )}
+
             <button
               type="button"
               disabled={isAnalyzing || isParsingFile}
-              onClick={onPasteFromClipboard}
-              title="Paste raw client text from clipboard"
-              className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+              onClick={handleOpenAddTextSource}
+              title="Add another pasted text note, email, or transcript into the multi-source queue"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-45 ${
+                isAddingTextSource
+                  ? "border-[#0F172A] bg-[#0F172A] text-white"
+                  : "border-[#DCE1E7] bg-white text-[#0F172A] hover:bg-[#F4F6F9]"
+              }`}
             >
-              <ClipboardPaste className="h-3 w-3 text-[#334155]" />
-              <span>Paste</span>
+              <Plus className="h-3 w-3" />
+              <span>Add Source</span>
             </button>
 
             <button
               type="button"
-              disabled={isAnalyzing || rawText.length === 0}
+              disabled={isAnalyzing || (rawText.length === 0 && !isMultiSourceQueue)}
               onClick={() => {
                 setUploadedFileName(null);
                 setFileError(null);
+                setIsAddingTextSource(false);
                 onClearInput();
               }}
               title="Clear current brief and start fresh"
               className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Eraser className="h-3 w-3" />
-              <span>Clear / Start Over</span>
+              <span>Clear</span>
             </button>
 
             {verifiedBrief && (
@@ -426,15 +757,16 @@ export function InputPane({
           </div>
         </div>
 
-        {/* Sample Buttons Bar (5 scenarios — fills text box only) */}
-        <div className="space-y-3">
+        {/* Sample Buttons Bar (5 single-doc + 1 Multi-Doc Conflict Sample) */}
+        <div className="space-y-2.5">
           <div data-tour="samples" className="space-y-1.5 rounded-lg">
             <p className="text-[11px] font-semibold text-[#334155]">
               Try a sample message:
             </p>
             <div className="flex flex-wrap gap-1.5">
               {WORKSPACE_SCENARIOS.map((preset) => {
-                const isActive = rawText === preset.rawText;
+                const isActive =
+                  !isMultiSourceQueue && rawText === preset.rawText;
                 const displayLabel =
                   SCENARIO_DISPLAY_LABELS[preset.id] ?? preset.label;
                 return (
@@ -446,6 +778,7 @@ export function InputPane({
                       if (isAnalyzing || isParsingFile) return;
                       setUploadedFileName(null);
                       setFileError(null);
+                      setIsAddingTextSource(false);
                       onSelectPreset(preset);
                     }}
                     title={preset.description}
@@ -459,10 +792,31 @@ export function InputPane({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                disabled={isAnalyzing || isParsingFile}
+                onClick={() => {
+                  if (isAnalyzing || isParsingFile) return;
+                  setUploadedFileName(null);
+                  setFileError(null);
+                  setIsAddingTextSource(false);
+                  onSelectMultiDocPreset();
+                }}
+                title={MULTI_DOC_CONFLICT_PRESET.description}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-left text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                  isMultiDocSampleActive
+                    ? "border-[#0F172A] bg-[#0F172A] text-white"
+                    : "border-rose-200 bg-rose-50 text-rose-800 hover:border-rose-300 hover:bg-rose-100/70"
+                }`}
+              >
+                <Layers className="h-3 w-3 shrink-0" />
+                <span>Load Multi-Doc Conflict Sample</span>
+              </button>
             </div>
           </div>
 
-          {/* Explicit File Upload Dropzone */}
+          {/* Multi-File Dropzone */}
           <div
             data-tour="dropzone"
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-slate-400 bg-[#F4F6F9] px-3 py-2"
@@ -475,12 +829,12 @@ export function InputPane({
               )}
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-[#0F172A]">
-                  Upload a Message or Brief (.txt, .eml, or .pdf)
+                  Upload Discovery Files (.txt, .eml, or .pdf)
                 </p>
                 <p className="text-[11px] text-[#334155]">
                   {isParsingFile
-                    ? "Reading text from your file..."
-                    : "Drag & drop an email, chat export, or PDF here—or click Browse File."}
+                    ? "Reading text from your files..."
+                    : "Drop one or multiple files at once (emails, transcripts, specs)."}
                 </p>
               </div>
             </div>
@@ -489,11 +843,12 @@ export function InputPane({
               <input
                 ref={fileInputRef}
                 type="file"
+                multiple
                 accept=".txt,.eml,.pdf"
                 className="hidden"
                 onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleFileUpload(file);
+                  const picked = Array.from(e.target.files ?? []);
+                  if (picked.length > 0) void handleFilesUpload(picked);
                   e.target.value = "";
                 }}
               />
@@ -501,14 +856,158 @@ export function InputPane({
                 type="button"
                 disabled={isAnalyzing || isParsingFile}
                 onClick={() => fileInputRef.current?.click()}
-                title="Browse for a .txt, .eml, or .pdf file"
+                title="Browse one or multiple .txt, .eml, or .pdf files"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Upload className="h-3 w-3 text-[#334155]" />
-                <span>Browse File</span>
+                <span>Browse Files</span>
               </button>
             </div>
           </div>
+
+          {/* Inline Add Pasted Text Source Form */}
+          {isAddingTextSource && (
+            <div className="space-y-2 rounded-lg border border-[#DCE1E7] bg-[#F8FAFC] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#0F172A]">
+                  Add Pasted Text Source to Queue
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsAddingTextSource(false)}
+                  aria-label="Close add source form"
+                  className="rounded p-0.5 text-[#64748B] hover:bg-white hover:text-[#0F172A]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={newSourceLabel}
+                  onChange={(e) => setNewSourceLabel(e.target.value)}
+                  placeholder="Label (e.g., Founder Call Notes)"
+                  className="min-w-[160px] flex-1 rounded-md border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs text-[#0F172A] focus:border-[#0F172A] focus:outline-none"
+                />
+                <select
+                  aria-label="New source type"
+                  value={newSourceType}
+                  onChange={(e) =>
+                    setNewSourceType(e.target.value as DiscoverySourceType)
+                  }
+                  className="rounded-md border border-[#DCE1E7] bg-white px-2 py-1 text-xs font-medium text-[#0F172A] focus:border-[#0F172A] focus:outline-none"
+                >
+                  {SOURCE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {DISCOVERY_SOURCE_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                rows={3}
+                value={newSourceText}
+                onChange={(e) => setNewSourceText(e.target.value)}
+                placeholder="Paste email snippet, Slack message, or call notes..."
+                className="w-full rounded-md border border-[#DCE1E7] bg-white p-2 text-xs text-[#0F172A] focus:border-[#0F172A] focus:outline-none"
+              />
+              <div className="flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsAddingTextSource(false)}
+                  className="rounded-full border border-[#DCE1E7] bg-white px-3 py-1 text-[11px] font-medium text-[#334155] hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={newSourceText.trim().length === 0}
+                  onClick={handleConfirmAddTextSource}
+                  className="rounded-full bg-[#0F172A] px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+                >
+                  Add to Queue
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Source Queue List (when 1+ sources are queued) */}
+          {isMultiSourceQueue && viewMode === "edit" && (
+            <div className="space-y-1.5 rounded-lg border border-[#DCE1E7] bg-[#F8FAFC] p-2.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold text-[#334155]">
+                  Source Queue ({sources.length}) — click to inspect or edit
+                </span>
+                <span className="font-mono text-[10px] text-[#64748B]">
+                  Order preserved
+                </span>
+              </div>
+              <div className="max-h-[150px] space-y-1 overflow-y-auto pr-0.5">
+                {sources.map((src, idx) => {
+                  const isSelected =
+                    selectedQueuedSource?.sourceId === src.sourceId;
+                  return (
+                    <div
+                      key={src.sourceId}
+                      onClick={() => onSelectActiveSourceId(src.sourceId)}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
+                        isSelected
+                          ? "border-[#0F172A] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                          : "border-[#DCE1E7] bg-white/70 hover:bg-white"
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="font-mono text-[10px] font-semibold text-[#64748B]">
+                          #{idx + 1}
+                        </span>
+                        <select
+                          aria-label={`Source type for ${src.label}`}
+                          value={src.sourceType}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            handleUpdateQueuedSourceType(
+                              src.sourceId,
+                              e.target.value as DiscoverySourceType
+                            )
+                          }
+                          className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold focus:outline-none ${getSourceBadgeStyle(
+                            src.sourceType
+                          )}`}
+                        >
+                          {SOURCE_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {DISCOVERY_SOURCE_TYPE_LABELS[t]}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="truncate font-medium text-[#0F172A]">
+                          {src.label}
+                        </span>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-mono text-[10px] tabular-nums text-[#64748B]">
+                          {src.text.length.toLocaleString()} chars
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isAnalyzing}
+                          aria-label={`Remove ${src.label}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveQueuedSource(src.sourceId);
+                          }}
+                          className="rounded p-0.5 text-[#64748B] hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -554,36 +1053,65 @@ export function InputPane({
       <div className="flex flex-1 flex-col overflow-hidden p-4">
         {viewMode === "grounding" && verifiedBrief ? (
           <div className="flex flex-1 flex-col overflow-hidden rounded-lg border border-[#E6E5E0] bg-[#FAF9F6]/50">
-            {/* Switch between Original Brief & Reply when synced */}
-            {replyText !== null && (
-              <div className="flex items-center justify-between gap-2 border-b border-[#E6E5E0] bg-white px-3 py-1.5">
-                <span className="text-[11px] font-medium text-[#64748B]">
-                  Document
-                </span>
-                <div className="inline-flex rounded-full border border-[#E6E5E0] bg-[#FAF9F6] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onChangeSourceOrigin("initial")}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                      activeSourceOrigin === "initial"
-                        ? "bg-[#18181B] text-white"
-                        : "text-[#64748B] hover:text-[#18181B]"
-                    }`}
-                  >
-                    Original Brief
-                  </button>
+            {/* Document Switcher (Multi-Source tabs + Client Reply tab) */}
+            {(hasMultipleVerifiedSources || replyText !== null) && (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E6E5E0] bg-white px-3 py-2">
+                {(hasMultipleVerifiedSources
+                  ? verifiedSources
+                  : [
+                      {
+                        sourceId: "src-primary",
+                        label: "Original Brief",
+                        sourceType: "note" as DiscoverySourceType,
+                      },
+                    ]
+                ).map((doc) => {
+                  const isActiveDoc =
+                    activeSourceOrigin === "initial" &&
+                    (!hasMultipleVerifiedSources ||
+                      activeVerifiedSource?.sourceId === doc.sourceId);
+                  return (
+                    <button
+                      key={doc.sourceId}
+                      type="button"
+                      onClick={() => {
+                        onChangeSourceOrigin("initial");
+                        if (hasMultipleVerifiedSources) {
+                          onSelectActiveSourceId(doc.sourceId);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                        isActiveDoc
+                          ? "border-[#0F172A] bg-[#0F172A] text-white"
+                          : "border-[#DCE1E7] bg-[#F4F6F9] text-[#334155] hover:bg-white"
+                      }`}
+                    >
+                      {hasMultipleVerifiedSources && (
+                        <SourceBadge
+                          sourceType={doc.sourceType}
+                          compact
+                        />
+                      )}
+                      <span className="max-w-[160px] truncate">
+                        {doc.label}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {replyText !== null && (
                   <button
                     type="button"
                     onClick={() => onChangeSourceOrigin("reply")}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                       activeSourceOrigin === "reply"
-                        ? "bg-[#18181B] text-white"
-                        : "text-[#64748B] hover:text-[#18181B]"
+                        ? "border-[#0F172A] bg-[#0F172A] text-white"
+                        : "border-[#DCE1E7] bg-[#F4F6F9] text-[#334155] hover:bg-white"
                     }`}
                   >
                     Client Reply
                   </button>
-                </div>
+                )}
               </div>
             )}
 
@@ -598,6 +1126,14 @@ export function InputPane({
                         : "bg-[#D97706]"
                     }`}
                   />
+                  {activeVerifiedSource && (
+                    <SourceBadge
+                      sourceType={activeVerifiedSource.sourceType}
+                      sourceName={activeVerifiedSource.label}
+                      showFileName
+                      compact
+                    />
+                  )}
                   <span className="font-mono font-medium tabular-nums text-[#18181B]">
                     chars {activeSpan.start}–{activeSpan.end}
                   </span>
@@ -625,7 +1161,7 @@ export function InputPane({
             <div
               onDoubleClick={handleReturnToEdit}
               title="Double-click to edit source text"
-              className="min-h-[300px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap break-words bg-white p-4 text-[13px] leading-relaxed text-[#18181B] lg:min-h-[340px]"
+              className="min-h-[260px] flex-1 cursor-text overflow-y-auto whitespace-pre-wrap break-words bg-white p-4 text-[13px] leading-relaxed text-[#18181B] lg:min-h-[300px]"
             >
               {segments.map((seg) => {
                 const slice = sourceText.slice(seg.start, seg.end);
@@ -652,7 +1188,8 @@ export function InputPane({
                             seg.primary.cardId,
                             seg.primary.span,
                             seg.primary.tone,
-                            activeSourceOrigin
+                            activeSourceOrigin,
+                            activeVerifiedSource?.sourceId
                           );
                         }
                       }}
@@ -687,7 +1224,8 @@ export function InputPane({
                           primary.cardId,
                           primary.span,
                           primary.tone,
-                          activeSourceOrigin
+                          activeSourceOrigin,
+                          activeVerifiedSource?.sourceId
                         )
                       }
                       onKeyDown={(e) => {
@@ -697,7 +1235,8 @@ export function InputPane({
                             primary.cardId,
                             primary.span,
                             primary.tone,
-                            activeSourceOrigin
+                            activeSourceOrigin,
+                            activeVerifiedSource?.sourceId
                           );
                         }
                       }}
@@ -714,20 +1253,46 @@ export function InputPane({
             </div>
           </div>
         ) : (
-          <textarea
-            ref={textareaRef}
-            value={rawText}
-            disabled={isAnalyzing}
-            onChange={(e) =>
-              onChangeRawText(normalizeLineEndings(e.target.value))
-            }
-            placeholder="Paste a client email, WhatsApp/Slack thread, or call notes here—or try one of the sample messages above..."
-            className="min-h-[300px] w-full flex-1 resize-y rounded-lg border border-[#CBD5E1] bg-white p-4 text-[13px] leading-relaxed text-[#0F172A] placeholder:text-slate-500 focus:border-[#0F172A] focus:outline-none disabled:bg-[#F4F6F9] disabled:text-slate-600 lg:min-h-[380px] lg:resize-none"
-          />
+          <div className="flex flex-1 flex-col overflow-hidden">
+            {selectedQueuedSource && (
+              <div className="mb-1.5 flex items-center justify-between px-0.5 text-[11px] text-[#334155]">
+                <div className="flex items-center gap-1.5">
+                  <span>Editing:</span>
+                  <SourceBadge
+                    sourceType={selectedQueuedSource.sourceType}
+                    sourceName={selectedQueuedSource.label}
+                    showFileName
+                    compact
+                  />
+                </div>
+                <span className="font-mono text-[10px] text-[#64748B]">
+                  chars 0–{selectedQueuedSource.text.length}
+                </span>
+              </div>
+            )}
+            <textarea
+              ref={textareaRef}
+              value={activeEditorValue}
+              disabled={isAnalyzing}
+              onChange={(e) => {
+                const nextVal = normalizeLineEndings(e.target.value);
+                if (selectedQueuedSource) {
+                  handleUpdateQueuedSourceText(
+                    selectedQueuedSource.sourceId,
+                    nextVal
+                  );
+                } else {
+                  onChangeRawText(nextVal);
+                }
+              }}
+              placeholder="Paste a client email, WhatsApp/Slack thread, or call notes here—or try one of the sample messages above..."
+              className="min-h-[260px] w-full flex-1 resize-y rounded-lg border border-[#CBD5E1] bg-white p-4 text-[13px] leading-relaxed text-[#0F172A] placeholder:text-slate-500 focus:border-[#0F172A] focus:outline-none disabled:bg-[#F4F6F9] disabled:text-slate-600 lg:min-h-[300px] lg:resize-none"
+            />
+          </div>
         )}
       </div>
 
-      {/* Calm Footer + Inline 3-Step Status Indicator + Pill CTA */}
+      {/* Footer + Inline 3-Step Status Indicator + Pill CTA */}
       <div className="space-y-2.5 border-t border-[#E6E5E0] bg-[#FAF9F6]/70 px-4 py-3">
         {isAnalyzing && (
           <div
@@ -765,12 +1330,20 @@ export function InputPane({
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {isMultiSourceQueue && (
+              <>
+                <span className="font-mono font-medium text-[#0F172A]">
+                  {sources.length} sources
+                </span>
+                <span className="text-[#D4D3CE]">·</span>
+              </>
+            )}
             <span
               className={`font-mono tabular-nums ${
                 isOverLimit ? "font-semibold text-[#E11D48]" : "text-[#3F3F46]"
               }`}
             >
-              {charCount.toLocaleString()} / {MAX_INPUT_CHARS.toLocaleString()}{" "}
+              {charCount.toLocaleString()} / {activeMaxChars.toLocaleString()}{" "}
               chars
             </span>
             <span className="text-[#D4D3CE]">·</span>
@@ -782,7 +1355,7 @@ export function InputPane({
               .txt · .eml · .pdf
             </span>
 
-            {isOverLimit && (
+            {isOverLimit && !isMultiSourceQueue && (
               <button
                 type="button"
                 disabled={isAnalyzing}
@@ -801,7 +1374,7 @@ export function InputPane({
           data-tour="analyze-btn"
           disabled={!canAnalyze}
           onClick={onAnalyze}
-          title="Organize this message into a clear project brief backed by exact quotes"
+          title="Organize all sources into a clear project brief backed by exact quotes"
           className={`inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0F172A] px-5 py-2.5 text-xs font-semibold text-white transition-all hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 ${
             isAnalyzePulsing && canAnalyze
               ? "animate-pulse ring-2 ring-emerald-500 ring-offset-2 ring-offset-white"
@@ -822,7 +1395,8 @@ export function InputPane({
         </button>
 
         <p className="text-center text-[10px] font-medium text-[#334155]">
-          Backed by exact quotes · Reply updates · Client approval link
+          Backed by exact quotes · Cross-doc conflict guard · Client approval
+          link
         </p>
       </div>
     </section>

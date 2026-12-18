@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { DomainCheckItem, ProjectType, QuoteSpan } from "../types/brief";
 import type { HighlightTone } from "./InputPane";
+import { SourceBadge } from "./SourceBadge";
 
 interface DomainChecksSectionProps {
   projectType: ProjectType;
@@ -15,7 +16,8 @@ interface DomainChecksSectionProps {
   onHighlight: (
     span: QuoteSpan,
     tone: HighlightTone,
-    origin?: "initial" | "reply"
+    origin?: "initial" | "reply",
+    sourceId?: string
   ) => void;
   onResolveCheck: (id: string, answer: string) => void;
   onReopenCheck: (id: string) => void;
@@ -88,14 +90,28 @@ export function DomainChecksSection({
 
               {item.isCovered && item.evidenceQuote ? (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <p className="border-l-2 border-[#059669]/50 pl-2.5 text-xs text-[#64748B]">
-                    “{item.evidenceQuote}”
-                  </p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {item.sourceName && (
+                      <SourceBadge
+                        sourceType={item.sourceType}
+                        sourceName={item.sourceName}
+                        compact
+                      />
+                    )}
+                    <p className="border-l-2 border-[#059669]/50 pl-2.5 text-xs text-[#64748B]">
+                      “{item.evidenceQuote}”
+                    </p>
+                  </div>
                   {item.quoteSpan && (
                     <button
                       type="button"
                       onClick={() =>
-                        onHighlight(item.quoteSpan!, "confirmed", "initial")
+                        onHighlight(
+                          item.quoteSpan!,
+                          "confirmed",
+                          "initial",
+                          item.sourceId
+                        )
                       }
                       className="inline-flex items-center gap-1 rounded-md border border-[#E6E5E0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#64748B] hover:bg-[#FAF9F6] hover:text-[#18181B]"
                     >

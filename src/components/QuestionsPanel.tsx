@@ -15,10 +15,24 @@ import {
 } from "lucide-react";
 import { buildQuestionsList, type ManagedQuestion } from "../lib/questions";
 import { formatClientFollowUpMessage } from "../lib/summaryFormatter";
-import type { CoreSlot, FollowUpTone, VerifiedBrief } from "../types/brief";
+import type {
+  CoreSlot,
+  FollowUpTone,
+  QuoteSpan,
+  SourceOrigin,
+  VerifiedBrief,
+} from "../types/brief";
+import type { HighlightTone } from "./InputPane";
+import { SourceBadge } from "./SourceBadge";
 
 interface QuestionsPanelProps {
   brief: VerifiedBrief;
+  onHighlight?: (
+    span: QuoteSpan,
+    tone: HighlightTone,
+    origin?: SourceOrigin,
+    sourceId?: string
+  ) => void;
   onUpdateQuestion: (target: {
     unclearIds: string[];
     missingSlots: CoreSlot[];
@@ -39,6 +53,7 @@ interface QuestionsPanelProps {
 
 export function QuestionsPanel({
   brief,
+  onHighlight,
   onUpdateQuestion,
   onToggleQuestion,
   onMoveQuestion,
@@ -198,9 +213,44 @@ export function QuestionsPanel({
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <span className="inline-block rounded border border-[#E6E5E0] bg-[#FAF9F6] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
-                      {item.label}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-block rounded border border-[#E6E5E0] bg-[#FAF9F6] px-1.5 py-0.5 text-[10px] font-medium text-[#64748B]">
+                        {item.label}
+                      </span>
+                      {item.sourceName && (
+                        <SourceBadge
+                          sourceType={item.sourceType}
+                          sourceName={item.sourceName}
+                          showFileName={Boolean(
+                            brief.sources && brief.sources.length > 1
+                          )}
+                          compact
+                        />
+                      )}
+                      {item.startChar !== null &&
+                        item.startChar !== undefined &&
+                        item.endChar !== null &&
+                        item.endChar !== undefined &&
+                        onHighlight && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onHighlight(
+                                {
+                                  start: item.startChar!,
+                                  end: item.endChar!,
+                                },
+                                "unclear",
+                                "initial",
+                                item.sourceId
+                              )
+                            }
+                            className="rounded-full bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-amber-800 hover:bg-amber-100"
+                          >
+                            chars {item.startChar}–{item.endChar}
+                          </button>
+                        )}
+                    </div>
 
                     {isEditing ? (
                       <div className="mt-2 space-y-2">

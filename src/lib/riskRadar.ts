@@ -23,12 +23,18 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
   const budgetOpen =
     brief.missingSlots.some((m) => m.slot === "budget" && !m.isResolved) ||
     brief.requirements.some(
-      (r) => r.slot === "budget" && r.status === "unclear"
+      (r) =>
+        r.slot === "budget" &&
+        r.status === "unclear" &&
+        !r.supersededByConflictId
     );
   const timelineOpen =
     brief.missingSlots.some((m) => m.slot === "timeline" && !m.isResolved) ||
     brief.requirements.some(
-      (r) => r.slot === "timeline" && r.status === "unclear"
+      (r) =>
+        r.slot === "timeline" &&
+        r.status === "unclear" &&
+        !r.supersededByConflictId
     );
 
   if (budgetOpen || timelineOpen) {
@@ -44,11 +50,26 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
     });
   }
 
-  // 2. Missing Essential Info: Conflicting Numbers / Dates
-  const conflictReqs = brief.requirements.filter((r) =>
-    r.verificationBadge.startsWith("Conflict detected")
+  // 2. Missing Essential Info: Conflicting Numbers / Dates / Cross-Document Contradictions
+  const unresolvedCrossConflicts = (brief.conflicts ?? []).filter(
+    (c) => (c.resolutionStatus ?? "unresolved") === "unresolved"
   );
-  if (conflictReqs.length > 0) {
+  const conflictReqs = brief.requirements.filter(
+    (r) =>
+      !r.supersededByConflictId &&
+      r.verificationBadge.startsWith("Conflict detected")
+  );
+  if (unresolvedCrossConflicts.length > 0) {
+    const topics = unresolvedCrossConflicts.map((c) => c.topic).join(", ");
+    risks.push({
+      id: "risk-conflicts",
+      severity: "high",
+      title: `Missing Essential Info: ${unresolvedCrossConflicts.length} Cross-Document ${
+        unresolvedCrossConflicts.length === 1 ? "Conflict" : "Conflicts"
+      }`,
+      mitigation: `Resolve contradictory details across sources (${topics}) using Accept Source A / B above.`,
+    });
+  } else if (conflictReqs.length > 0) {
     const slots = Array.from(new Set(conflictReqs.map((r) => r.slot))).join(
       ", "
     );
@@ -62,8 +83,10 @@ export function analyzeScopeRisks(brief: VerifiedBrief): ScopeRiskItem[] {
 
   // 3. Needs Client Decision: Vague Wording
   const vagueCount =
-    brief.requirements.filter((r) =>
-      r.verificationBadge.startsWith("Downgraded: Vague term")
+    brief.requirements.filter(
+      (r) =>
+        !r.supersededByConflictId &&
+        r.verificationBadge.startsWith("Downgraded: Vague term")
     ).length +
     brief.deliverables.filter((d) =>
       d.verificationBadge.startsWith("Downgraded: Vague term")
