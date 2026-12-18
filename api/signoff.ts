@@ -115,7 +115,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({
         briefId,
         state,
-        storage: hasKv ? "kv" : "memory",
+        storage: hasKv ? "upstash-redis" : "memory-fallback",
       });
     }
 
@@ -172,7 +172,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({
         ok: true,
         state: record,
-        storage: hasKv ? "kv" : "memory",
+        storage: hasKv ? "upstash-redis" : "memory-fallback",
       });
     }
 

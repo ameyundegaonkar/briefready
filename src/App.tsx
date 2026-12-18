@@ -388,6 +388,15 @@ export default function App() {
     [activeBriefView, v2Brief]
   );
 
+  const handleCloseTour = useCallback(() => {
+    setIsTourOpen(false);
+    try {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, "true");
+    } catch {
+      // Ignore storage errors cleanly.
+    }
+  }, []);
+
   const handleSelectPreset = (preset: SamplePreset) => {
     if (isAnalyzingLockRef.current || isAnalyzing) {
       return;
@@ -1334,24 +1343,33 @@ export default function App() {
       <SignOffView
         payload={decoded}
         onExit={() => {
-          window.history.replaceState(
-            null,
-            "",
-            `${window.location.pathname}${window.location.search}`
-          );
+          try {
+            window.history.replaceState(
+              null,
+              "",
+              `${window.location.pathname}${window.location.search}`
+            );
+          } catch {
+            window.location.hash = "";
+          }
           setCurrentHash("");
+          window.scrollTo({ top: 0 });
         }}
       />
     );
   }
 
+  const safeRequirements = activeBrief?.requirements ?? [];
+  const safeDeliverables = activeBrief?.deliverables ?? [];
+  const safeMissingSlots = activeBrief?.missingSlots ?? [];
+
   const confirmedItems = activeBrief
-    ? activeBrief.requirements.filter(
+    ? safeRequirements.filter(
         (r) => r.status === "confirmed" && !r.supersededByConflictId
       )
     : [];
   const unclearItems = activeBrief
-    ? activeBrief.requirements.filter(
+    ? safeRequirements.filter(
         (r) => r.status === "unclear" && !r.supersededByConflictId
       )
     : [];
@@ -1361,7 +1379,7 @@ export default function App() {
       )
     : [];
   const openMissingCount = activeBrief
-    ? activeBrief.missingSlots.filter((m) => !m.isResolved).length
+    ? safeMissingSlots.filter((m) => !m.isResolved).length
     : 0;
   const openDomainCount = activeBrief
     ? (activeBrief.domainChecks ?? []).filter(
@@ -1384,15 +1402,14 @@ export default function App() {
     ? getBriefReadinessMetrics(activeBrief)
     : null;
 
-  const confirmedTabCount =
-    confirmedItems.length + (activeBrief?.deliverables.length ?? 0);
+  const confirmedTabCount = confirmedItems.length + safeDeliverables.length;
   const allTabCount =
     confirmedTabCount + unclearItems.length + openMissingCount + openDomainCount;
 
   const hasZeroExtractedClaims =
     activeBrief !== null &&
-    activeBrief.requirements.length === 0 &&
-    activeBrief.deliverables.length === 0;
+    safeRequirements.length === 0 &&
+    safeDeliverables.length === 0;
 
   const criticalBlockingLabels: string[] = [];
   if (activeBrief) {
@@ -1403,7 +1420,7 @@ export default function App() {
       "deliverables",
     ]);
 
-    for (const m of activeBrief.missingSlots) {
+    for (const m of safeMissingSlots) {
       if (!m.isResolved && criticalSlots.has(m.slot)) {
         blockingSet.add(m.label);
       }
@@ -1411,9 +1428,11 @@ export default function App() {
     for (const c of unresolvedCrossConflicts) {
       blockingSet.add(c.topic);
     }
-    for (const r of activeBrief.requirements) {
+    for (const r of safeRequirements) {
       if (r.supersededByConflictId) continue;
-      const isConflict = r.verificationBadge.startsWith("Conflict detected");
+      const isConflict = (r.verificationBadge ?? "").startsWith(
+        "Conflict detected"
+      );
       const isCriticalUnclear =
         r.status === "unclear" &&
         r.slot !== "other" &&
@@ -1498,15 +1517,6 @@ export default function App() {
     }
     setMobilePane("brief");
   };
-
-  const handleCloseTour = useCallback(() => {
-    setIsTourOpen(false);
-    try {
-      window.localStorage.setItem(TOUR_STORAGE_KEY, "true");
-    } catch {
-      // Ignore storage errors cleanly.
-    }
-  }, []);
 
   const handleEmptyStatePrimaryAction = () => {
     if (rawText.trim().length > 0) {
@@ -2064,7 +2074,7 @@ export default function App() {
                         />
 
                         <DeliverablesChecklist
-                          deliverables={activeBrief.deliverables}
+                          deliverables={safeDeliverables}
                           isMultiSource={isMultiSourceBrief}
                           activeSpan={activeSpan}
                           activeSourceOrigin={activeSourceOrigin}
@@ -2105,7 +2115,7 @@ export default function App() {
                     {(activeFilter === "all" || activeFilter === "missing") && (
                       <>
                         <MissingSlotsSection
-                          missingSlots={activeBrief.missingSlots}
+                          missingSlots={safeMissingSlots}
                           onResolveSlot={handleResolveSlot}
                           onReopenSlot={handleReopenSlot}
                         />

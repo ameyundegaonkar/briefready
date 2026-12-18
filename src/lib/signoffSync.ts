@@ -26,7 +26,10 @@ function writeLocalSignOffState(state: SignOffSyncState): void {
 
 export async function fetchSignOffState(
   briefId: string
-): Promise<{ state: SignOffSyncState | null; storage: "kv" | "memory" | "local" }> {
+): Promise<{
+  state: SignOffSyncState | null;
+  storage: "upstash-redis" | "memory-fallback" | "local";
+}> {
   const cleanId = typeof briefId === "string" ? briefId.trim() : "";
   if (!cleanId) {
     return { state: null, storage: "local" };
@@ -46,7 +49,7 @@ export async function fetchSignOffState(
 
     const data = (await res.json()) as {
       state?: SignOffSyncState | null;
-      storage?: "kv" | "memory";
+      storage?: "upstash-redis" | "memory-fallback";
     };
 
     const serverState = sanitizeSignOffSyncState(data.state);
@@ -60,10 +63,16 @@ export async function fetchSignOffState(
         return { state: local, storage: "local" };
       }
       writeLocalSignOffState(serverState);
-      return { state: serverState, storage: data.storage ?? "memory" };
+      return {
+        state: serverState,
+        storage: data.storage ?? "memory-fallback",
+      };
     }
 
-    return { state: local, storage: local ? "local" : data.storage ?? "memory" };
+    return {
+      state: local,
+      storage: local ? "local" : data.storage ?? "memory-fallback",
+    };
   } catch {
     return { state: local, storage: "local" };
   }
@@ -71,7 +80,10 @@ export async function fetchSignOffState(
 
 export async function saveSignOffState(
   state: SignOffSyncState
-): Promise<{ state: SignOffSyncState; storage: "kv" | "memory" | "local" }> {
+): Promise<{
+  state: SignOffSyncState;
+  storage: "upstash-redis" | "memory-fallback" | "local";
+}> {
   const cleanId = typeof state.briefId === "string" ? state.briefId.trim() : "";
   const record: SignOffSyncState = {
     ...state,
@@ -96,11 +108,11 @@ export async function saveSignOffState(
 
     const data = (await res.json()) as {
       state?: SignOffSyncState;
-      storage?: "kv" | "memory";
+      storage?: "upstash-redis" | "memory-fallback";
     };
     const saved = data.state ?? record;
     writeLocalSignOffState(saved);
-    return { state: saved, storage: data.storage ?? "memory" };
+    return { state: saved, storage: data.storage ?? "memory-fallback" };
   } catch {
     return { state: record, storage: "local" };
   }
