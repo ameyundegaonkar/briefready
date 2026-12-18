@@ -297,7 +297,11 @@ export function extractTargetTimeline(
   }
 
   // Priority 1: Confirmed non-superseded timeline requirements
-  const confirmedTimeline = brief.requirements.find(
+  const requirements = brief.requirements ?? [];
+  const missingSlots = brief.missingSlots ?? [];
+  const detectedSlots = brief.detectedSlots ?? ({} as VerifiedBrief["detectedSlots"]);
+
+  const confirmedTimeline = requirements.find(
     (r) =>
       r.slot === "timeline" &&
       r.status === "confirmed" &&
@@ -305,13 +309,13 @@ export function extractTargetTimeline(
   );
   if (confirmedTimeline) {
     const days = parseWorkingDaysFromText(
-      `${confirmedTimeline.statement} ${confirmedTimeline.exactQuote}`,
+      `${confirmedTimeline.statement ?? ""} ${confirmedTimeline.exactQuote ?? ""}`,
       safeRefDate
     );
     if (days !== null) {
       const bufferDays = Math.max(1, Math.round(days * 0.2));
       return {
-        sourceLabel: confirmedTimeline.exactQuote || confirmedTimeline.statement,
+        sourceLabel: confirmedTimeline.exactQuote || confirmedTimeline.statement || "Confirmed timeline",
         timelineDetected: true,
         grossWorkingDays: days,
         bufferDays,
@@ -322,7 +326,7 @@ export function extractTargetTimeline(
   }
 
   // Priority 2: Resolved timeline missingSlot
-  const resolvedTimelineSlot = brief.missingSlots.find(
+  const resolvedTimelineSlot = missingSlots.find(
     (m) => m.slot === "timeline" && m.isResolved && m.userAnswer
   );
   if (resolvedTimelineSlot?.userAnswer) {
@@ -344,18 +348,18 @@ export function extractTargetTimeline(
   }
 
   // Priority 3: Active timeline requirement (e.g., shortest conflicting deadline to stress-test) or detectedSlots
-  const anyTimelineReqs = brief.requirements.filter(
+  const anyTimelineReqs = requirements.filter(
     (r) => r.slot === "timeline" && !r.supersededByConflictId
   );
   const candidateDays: Array<{ label: string; days: number }> = [];
   for (const req of anyTimelineReqs) {
     const d = parseWorkingDaysFromText(
-      `${req.statement} ${req.exactQuote}`,
+      `${req.statement ?? ""} ${req.exactQuote ?? ""}`,
       safeRefDate
     );
     if (d !== null) {
       candidateDays.push({
-        label: req.exactQuote || req.statement,
+        label: req.exactQuote || req.statement || "Target timeline",
         days: d,
       });
     }
@@ -374,7 +378,7 @@ export function extractTargetTimeline(
     };
   }
 
-  const slotQuote = brief.detectedSlots.timeline?.exactQuote ?? "";
+  const slotQuote = detectedSlots?.timeline?.exactQuote ?? "";
   const slotDays = parseWorkingDaysFromText(slotQuote, safeRefDate);
   if (slotDays !== null) {
     const bufferDays = Math.max(1, Math.round(slotDays * 0.2));
@@ -412,18 +416,20 @@ export function simulateBriefFeasibility(
 ): FeasibilitySimulationResult {
   const projectType: ProjectType = brief.projectType ?? "General Software";
   const effectiveOverrides = overrides ?? brief.simulatorOverrides;
+  const safeDeliverables = brief.deliverables ?? [];
+  const safeRequirements = brief.requirements ?? [];
 
   // Build simulated list from deliverables checklist; fall back to deliverable-slot requirements if empty
   const sourceItems =
-    brief.deliverables.length > 0
-      ? brief.deliverables.map((d) => ({
+    safeDeliverables.length > 0
+      ? safeDeliverables.map((d) => ({
           id: d.id,
-          item: d.item,
-          exactQuote: d.exactQuote,
-          isVerified: d.isQuoteVerified,
+          item: d.item ?? "",
+          exactQuote: d.exactQuote ?? "",
+          isVerified: Boolean(d.isQuoteVerified),
           defaultPhase: (d.checked ? "phase1" : "phase2") as DeliveryPhase,
         }))
-      : brief.requirements
+      : safeRequirements
           .filter(
             (r) =>
               (r.slot === "deliverables" || r.slot === "other") &&
@@ -431,8 +437,8 @@ export function simulateBriefFeasibility(
           )
           .map((r) => ({
             id: r.id,
-            item: r.statement,
-            exactQuote: r.exactQuote,
+            item: r.statement ?? "",
+            exactQuote: r.exactQuote ?? "",
             isVerified: r.status === "confirmed",
             defaultPhase: (r.status === "confirmed"
               ? "phase1"
@@ -444,9 +450,9 @@ export function simulateBriefFeasibility(
       `${entry.item} ${entry.exactQuote}`,
       projectType
     );
-    const size = effectiveOverrides?.sizeByItemId[entry.id] ?? defaultSize;
+    const size = effectiveOverrides?.sizeByItemId?.[entry.id] ?? defaultSize;
     const phase =
-      effectiveOverrides?.phaseByItemId[entry.id] ?? entry.defaultPhase;
+      effectiveOverrides?.phaseByItemId?.[entry.id] ?? entry.defaultPhase;
     const effort = computeEffortBand(size, projectType);
 
     return {

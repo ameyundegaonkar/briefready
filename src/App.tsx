@@ -4,11 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  FileSpreadsheet,
-  Github,
   Lock,
-  RefreshCw,
-  Shield,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -76,15 +72,19 @@ import {
 } from "./lib/responseCache";
 import { fetchSignOffState } from "./lib/signoffSync";
 import { buildExecutionCsv } from "./lib/executionExport";
+import {
+  sanitizeDiscoverySources,
+  sanitizeVerifiedBrief,
+} from "./lib/briefSanitizer";
 import type { SamplePreset } from "./lib/presets";
 import {
   CORE_SLOT_LABELS,
   CORE_SLOTS,
-  REQUIREMENT_SLOTS,
   type BriefDelta,
   type CoreSlot,
   type DeliverableItem,
   type DiscoverySource,
+  type ModelAttemptError,
   type ProjectType,
   type QuoteSpan,
   type RawExtractionResponse,
@@ -122,92 +122,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isValidQuoteSpan(value: unknown): boolean {
-  if (value === null || value === undefined) return true;
-  return (
-    isRecord(value) &&
-    typeof value.start === "number" &&
-    typeof value.end === "number" &&
-    Number.isFinite(value.start) &&
-    Number.isFinite(value.end)
-  );
-}
-
-function isValidVerifiedBrief(value: unknown): value is VerifiedBrief {
-  if (!isRecord(value)) return false;
-  if (
-    typeof value.projectTitle !== "string" ||
-    typeof value.rawText !== "string" ||
-    typeof value.analyzedAt !== "string" ||
-    !Array.isArray(value.requirements) ||
-    !Array.isArray(value.deliverables) ||
-    !Array.isArray(value.missingSlots) ||
-    !isRecord(value.detectedSlots)
-  ) {
-    return false;
-  }
-
-  for (const req of value.requirements) {
-    if (
-      !isRecord(req) ||
-      typeof req.id !== "string" ||
-      typeof req.slot !== "string" ||
-      !(REQUIREMENT_SLOTS as readonly string[]).includes(req.slot) ||
-      typeof req.statement !== "string" ||
-      (req.status !== "confirmed" && req.status !== "unclear") ||
-      typeof req.exactQuote !== "string" ||
-      !isValidQuoteSpan(req.quoteSpan) ||
-      typeof req.verificationBadge !== "string" ||
-      typeof req.clarifyingQuestion !== "string"
-    ) {
-      return false;
-    }
-  }
-
-  for (const deliv of value.deliverables) {
-    if (
-      !isRecord(deliv) ||
-      typeof deliv.id !== "string" ||
-      typeof deliv.item !== "string" ||
-      typeof deliv.exactQuote !== "string" ||
-      !isValidQuoteSpan(deliv.quoteSpan) ||
-      typeof deliv.isQuoteVerified !== "boolean" ||
-      typeof deliv.verificationBadge !== "string" ||
-      typeof deliv.checked !== "boolean"
-    ) {
-      return false;
-    }
-  }
-
-  for (const slotItem of value.missingSlots) {
-    if (
-      !isRecord(slotItem) ||
-      typeof slotItem.slot !== "string" ||
-      !(CORE_SLOTS as readonly string[]).includes(slotItem.slot) ||
-      typeof slotItem.label !== "string" ||
-      slotItem.status !== "To be confirmed" ||
-      typeof slotItem.isResolved !== "boolean" ||
-      typeof slotItem.question !== "string"
-    ) {
-      return false;
-    }
-  }
-
-  for (const slot of CORE_SLOTS) {
-    const det = value.detectedSlots[slot];
-    if (
-      !isRecord(det) ||
-      typeof det.exactQuote !== "string" ||
-      !isValidQuoteSpan(det.quoteSpan) ||
-      typeof det.verified !== "boolean"
-    ) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
 function loadPersistedWorkspace(): PersistedWorkspace {
   const empty: PersistedWorkspace = {
     rawText: "",
@@ -228,32 +142,20 @@ function loadPersistedWorkspace(): PersistedWorkspace {
     }
 
     const rawText = typeof parsed.rawText === "string" ? parsed.rawText : "";
-    const sources: DiscoverySource[] = Array.isArray(parsed.sources)
-      ? (parsed.sources as unknown[]).filter(
-          (s): s is DiscoverySource =>
-            isRecord(s) &&
-            typeof s.sourceId === "string" &&
-            typeof s.label === "string" &&
-            typeof s.text === "string"
-        )
-      : [];
+    const sources = sanitizeDiscoverySources(parsed.sources);
     const userCleared = parsed.userCleared === true;
 
     const candidateV1 = parsed.v1Brief ?? parsed.verifiedBrief;
     let v1Brief: VerifiedBrief | null = null;
     if (candidateV1 !== null && candidateV1 !== undefined) {
-      if (isValidVerifiedBrief(candidateV1)) {
-        v1Brief = candidateV1;
-      } else {
+      v1Brief = sanitizeVerifiedBrief(candidateV1);
+      if (!v1Brief) {
         window.localStorage.removeItem(STORAGE_KEY);
         return empty;
       }
     }
 
-    const v2Brief =
-      parsed.v2Brief && isValidVerifiedBrief(parsed.v2Brief)
-        ? parsed.v2Brief
-        : null;
+    const v2Brief = parsed.v2Brief ? sanitizeVerifiedBrief(parsed.v2Brief) : null;
     const briefDelta =
       isRecord(parsed.briefDelta) &&
       typeof parsed.briefDelta.replyText === "string" &&
@@ -375,6 +277,7 @@ export default function App() {
   );
   const [showAllRisks, setShowAllRisks] = useState(false);
   const [expandedRiskId, setExpandedRiskId] = useState<string | null>(null);
+  const [showModelDiagnostics, setShowModelDiagnostics] = useState(false);
   const [samplePulseTick, setSamplePulseTick] = useState(0);
   const [userCleared, setUserCleared] = useState(
     Boolean(initial.userCleared)
@@ -664,6 +567,7 @@ export default function App() {
     setActiveSpan(null);
     setFocusedCardId(null);
     setShowAllRisks(false);
+    setShowModelDiagnostics(false);
 
     const cacheKey = buildAnalysisCacheKey(
       effectiveRawText,
@@ -697,6 +601,7 @@ export default function App() {
 
     const controller = new AbortController();
     const abortTimer = window.setTimeout(() => controller.abort(), 28_000);
+    let capturedModelErrors: ModelAttemptError[] = [];
 
     try {
       const response = await fetch("/api/analyze", {
@@ -723,6 +628,17 @@ export default function App() {
         );
       }
 
+      if (
+        typeof payload === "object" &&
+        payload !== null &&
+        "modelErrors" in payload &&
+        Array.isArray((payload as { modelErrors?: unknown }).modelErrors)
+      ) {
+        capturedModelErrors = (
+          payload as { modelErrors: ModelAttemptError[] }
+        ).modelErrors;
+      }
+
       if (!response.ok) {
         const errMessage =
           typeof payload === "object" &&
@@ -734,11 +650,15 @@ export default function App() {
         throw new Error(errMessage);
       }
 
+      const rawPayload = payload as RawExtractionResponse;
       const verified = verifyBrief(
         effectiveRawText,
-        payload as RawExtractionResponse,
+        rawPayload,
         isMultiSourceMode ? { sources } : undefined
       );
+      if (capturedModelErrors.length > 0) {
+        verified.modelErrors = capturedModelErrors;
+      }
       setCachedClientBrief(cacheKey, verified);
       setV1Brief(verified);
       setV2Brief(null);
@@ -770,6 +690,9 @@ export default function App() {
           sources,
           isOfflineDemoFallback: true,
         });
+        if (capturedModelErrors.length > 0) {
+          verified.modelErrors = capturedModelErrors;
+        }
         setCachedClientBrief(cacheKey, verified);
         setV1Brief(verified);
         setV2Brief(null);
@@ -793,6 +716,9 @@ export default function App() {
         const verified = verifyBrief(rawText, cachedSample, {
           isOfflineDemoFallback: true,
         });
+        if (capturedModelErrors.length > 0) {
+          verified.modelErrors = capturedModelErrors;
+        }
         setCachedClientBrief(cacheKey, verified);
         setV1Brief(verified);
         setV2Brief(null);
@@ -810,7 +736,13 @@ export default function App() {
         err instanceof Error
           ? err.message
           : "Unable to analyze brief. Please try again.";
-      setError(message);
+      setError(
+        capturedModelErrors.length > 0
+          ? `${message} (${capturedModelErrors
+              .map((m) => `${m.model}: ${m.status ?? "err"}`)
+              .join(" · ")})`
+          : message
+      );
     } finally {
       window.clearTimeout(abortTimer);
       isAnalyzingLockRef.current = false;
@@ -1700,7 +1632,7 @@ export default function App() {
 
           <div
             data-tour="workspace"
-            className={`min-w-0 space-y-5 ${
+            className={`min-w-0 space-y-3.5 ${
               mobilePane === "brief" ? "block" : "hidden lg:block"
             }`}
           >
@@ -1720,6 +1652,12 @@ export default function App() {
                   hasV2={Boolean(v2Brief && briefDelta)}
                   activeBriefView={activeBriefView}
                   isAnalyzing={isAnalyzing}
+                  signOffState={signOffState}
+                  isRefreshingSignOff={isRefreshingSignOff}
+                  onRefreshSignOff={() => void refreshSignOffStatus(true)}
+                  isExecutionReady={isExecutionReady}
+                  onQuickDownloadCsv={handleQuickDownloadCsv}
+                  onOpenExecutionExport={() => handleOpenExecutionExport("github")}
                   onChangeTitle={handleChangeProjectTitle}
                   onChangeProjectType={handleChangeProjectType}
                   onChangeBriefView={handleChangeBriefView}
@@ -1728,92 +1666,6 @@ export default function App() {
                   onCopySignOffLink={handleCopyQuickSignOffLink}
                   onOpenExport={() => handleOpenExport("markdown")}
                 />
-
-                {/* Stateful Client Sign-Off Sync & Execution Handoff Bar */}
-                <section
-                  data-tour="signoff-status"
-                  aria-label="Client Sign-Off Status and Execution Handoff"
-                  className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 text-xs transition-colors duration-200 ${
-                    signOffState?.approved
-                      ? "border-emerald-200 bg-emerald-50/80"
-                      : "border-[#DCE1E7] bg-white"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    {signOffState?.approved ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-1 font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        Approved by {signOffState.approvedBy} •{" "}
-                        <span className="font-mono text-[11px] font-medium">
-                          {new Date(signOffState.approvedAt).toLocaleString()}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 font-medium text-[#334155]">
-                        <Lock className="h-3 w-3 text-[#64748B]" />
-                        Client Sign-Off: Pending
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      disabled={isRefreshingSignOff}
-                      onClick={() => void refreshSignOffStatus(true)}
-                      title="Poll latest client sign-off status from /api/signoff"
-                      className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:bg-[#F4F6F9] disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`h-3 w-3 ${
-                          isRefreshingSignOff ? "animate-spin" : ""
-                        }`}
-                      />
-                      <span>Refresh Status</span>
-                    </button>
-                  </div>
-
-                  {/* Export to Execution Bar (unlocked when confirmed/approved) */}
-                  <div
-                    data-tour="execution-export"
-                    className="flex flex-wrap items-center gap-1.5"
-                  >
-                    {isExecutionReady ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleQuickDownloadCsv}
-                          title="Download RFC-4180 CSV for Linear or Jira import"
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F4F6F9]"
-                        >
-                          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-                          <span>Download Linear / Jira CSV</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenExecutionExport("github")}
-                          title="Create GitHub Issues via gh CLI or REST API"
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
-                        >
-                          <Github className="h-3.5 w-3.5" />
-                          <span>Export to GitHub Issues</span>
-                        </button>
-                        <a
-                          href="#scope-creep-shield"
-                          className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
-                        >
-                          <Shield className="h-3 w-3" />
-                          <span>Scope Shield</span>
-                        </a>
-                      </>
-                    ) : (
-                      <span className="text-[11px] text-[#64748B]">
-                        Confirm open items or get client approval to unlock{" "}
-                        <strong className="font-semibold text-[#334155]">
-                          Export to Execution &amp; Scope Shield
-                        </strong>
-                      </span>
-                    )}
-                  </div>
-                </section>
 
                 {activeBriefView === "diff" && briefDelta ? (
                   <DiffView
@@ -1839,8 +1691,8 @@ export default function App() {
                     )}
 
                     {/* Executive Spec Card: Readiness Score + Status + Collapsible Alignment Notes */}
-                    <section className="rounded-xl border border-[#DCE1E7] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+                    <section className="rounded-xl border border-[#DCE1E7] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
                         <p className="text-xs text-[#334155]">
                           {buildRiskBannerText(
                             openMissingCount,
@@ -1856,17 +1708,39 @@ export default function App() {
 
                         <div className="flex flex-wrap items-center gap-2">
                           {activeBrief.isOfflineDemoFallback ? (
-                            <span
-                              title="Live Gemini API was unavailable or rate-limited; showing pre-verified deterministic demo brief."
-                              className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800"
-                            >
-                              Offline Demo Fallback
-                            </span>
+                            (activeBrief.modelErrors?.length ?? 0) > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowModelDiagnostics((prev) => !prev)
+                                }
+                                title="Click to inspect why live Gemini models fell back"
+                                className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100/80"
+                              >
+                                <span>Offline Demo Fallback</span>
+                                {showModelDiagnostics ? (
+                                  <ChevronUp className="h-3 w-3" />
+                                ) : (
+                                  <ChevronDown className="h-3 w-3" />
+                                )}
+                              </button>
+                            ) : (
+                              <span
+                                title="Live Gemini API was unavailable or rate-limited; showing pre-verified deterministic demo brief."
+                                className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800"
+                              >
+                                Offline Demo Fallback
+                              </span>
+                            )
                           ) : (
                             activeBrief.modelUsed && (
                               <span
-                                title={`Extracted via ${activeBrief.modelUsed} and verified deterministically`}
-                                className="inline-flex items-center rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 font-mono text-[10px] font-medium text-[#334155]"
+                                title={
+                                  (activeBrief.modelErrors?.length ?? 0) > 0
+                                    ? `Extracted via ${activeBrief.modelUsed} after ${activeBrief.modelErrors!.length} fallback failure(s)`
+                                    : `Extracted via ${activeBrief.modelUsed} and verified deterministically`
+                                }
+                                className="inline-flex items-center rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#334155]"
                               >
                                 {activeBrief.modelUsed}
                               </span>
@@ -1874,7 +1748,7 @@ export default function App() {
                           )}
 
                           <div
-                            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
+                            className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
                               isBriefReady
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                 : "border-[#DCE1E7] bg-[#F4F6F9] text-[#0F172A]"
@@ -1888,9 +1762,26 @@ export default function App() {
                         </div>
                       </div>
 
+                      {showModelDiagnostics &&
+                        (activeBrief.modelErrors?.length ?? 0) > 0 && (
+                          <div className="mt-2.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900">
+                            <p className="font-semibold">
+                              Live Gemini Model Fallback Diagnostics:
+                            </p>
+                            <ul className="mt-1 space-y-0.5 font-mono text-[10px]">
+                              {activeBrief.modelErrors!.map((entry, idx) => (
+                                <li key={`${entry.model}-${idx}`}>
+                                  {entry.model} · HTTP{" "}
+                                  {entry.status ?? "network"} — {entry.error}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
                       {/* Compact Readiness Status Line */}
                       <div
-                        className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
+                        className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
                           criticalDecisionsNeeded > 0
                             ? "border-amber-200 bg-[#FFFBEB]"
                             : "border-emerald-200 bg-emerald-50/75"
@@ -1933,7 +1824,7 @@ export default function App() {
 
                       {/* Scope Blockers & Alignment Pills (Inline expandable detail, zero floating tooltips) */}
                       {scopeRisks.length > 0 && (
-                        <div className="mt-3 space-y-2">
+                        <div className="mt-2.5 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             {visibleRisks.map((risk) => {
                               const isExpanded = expandedRiskId === risk.id;

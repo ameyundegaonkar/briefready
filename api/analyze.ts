@@ -97,12 +97,25 @@ interface ReplyContextInput {
 const MAX_RAW_TEXT_LENGTH = 15000;
 const MAX_MULTI_SOURCE_TOTAL_LENGTH = 30000;
 const MAX_MULTI_SOURCE_COUNT = 12;
-const PER_ATTEMPT_TIMEOUT_MS = 8_000;
+const PER_ATTEMPT_TIMEOUT_MS = 6_000;
 const SERVER_CACHE_MAX_ENTRIES = 64;
+
+interface ModelErrorEntry {
+  model: string;
+  attempt: number;
+  status: number | null;
+  error: string;
+}
 
 const serverResponseCache = new Map<
   string,
-  { payload: RawExtractionResponse & { modelUsed: string }; cachedAt: number }
+  {
+    payload: RawExtractionResponse & {
+      modelUsed: string;
+      modelErrors?: ModelErrorEntry[];
+    };
+    cachedAt: number;
+  }
 >();
 
 function hashCacheInput(input: string): string {
@@ -116,7 +129,12 @@ function hashCacheInput(input: string): string {
 
 function getServerCachedResponse(
   key: string
-): (RawExtractionResponse & { modelUsed: string }) | null {
+):
+  | (RawExtractionResponse & {
+      modelUsed: string;
+      modelErrors?: ModelErrorEntry[];
+    })
+  | null {
   const hit = serverResponseCache.get(key);
   if (!hit) return null;
   // Move to end for simple LRU refresh (1 hour TTL)
@@ -934,12 +952,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       null;
     let modelUsed: string | null = null;
     let lastError: unknown = null;
-    const failedModels: Array<{
-      model: string;
-      attempt: number;
-      status: number | null;
-      error: string;
-    }> = [];
+    const modelErrors: ModelErrorEntry[] = [];
 
     for (const model of modelChain) {
       const maxAttempts = 2;
@@ -982,7 +995,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           console.warn(
             `[BriefReady /api/analyze] model=${model} attempt=${attempt + 1}/${maxAttempts} status=${status ?? "unknown"} error=${exactError}`
           );
-          failedModels.push({
+          modelErrors.push({
             model,
             attempt: attempt + 1,
             status,
@@ -1009,20 +1022,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!response || !modelUsed) {
       console.warn(
         "[BriefReady /api/analyze] All Gemini fallback models failed:",
-        JSON.stringify(failedModels)
+        JSON.stringify(modelErrors)
       );
       if (isRateLimitError(lastError)) {
         return res.status(429).json({
           error:
             "Gemini API rate limit reached across all fallback models (429). Please wait a few seconds or use Offline Demo Fallback.",
           attemptedModels: modelChain,
-          failedModels,
+          modelErrors,
         });
       }
       return res.status(503).json({
         error: `All Gemini fallback models failed (${sanitizeErrorMessage(lastError)}).`,
         attemptedModels: modelChain,
-        failedModels,
+        modelErrors,
       });
     }
 
@@ -1031,17 +1044,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(502).json({
         error: "Extraction failed: empty response received from Gemini.",
         modelUsed,
-        failedModels,
+        modelErrors,
       });
     }
 
     const validated = parseAndValidateExtraction(responseText);
-    const resultPayload = { ...validated, modelUsed };
+    const resultPayload = {
+      ...validated,
+      modelUsed,
+      ...(modelErrors.length > 0 ? { modelErrors } : {}),
+    };
     setServerCachedResponse(cacheKey, resultPayload);
 
-    if (failedModels.length > 0) {
+    if (modelErrors.length > 0) {
       console.info(
-        `[BriefReady /api/analyze] Succeeded with model=${modelUsed} after ${failedModels.length} prior failure(s)`
+        `[BriefReady /api/analyze] Succeeded with model=${modelUsed} after ${modelErrors.length} prior failure(s)`
       );
     } else {
       console.info(`[BriefReady /api/analyze] Succeeded with model=${modelUsed}`);

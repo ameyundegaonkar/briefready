@@ -38,10 +38,10 @@ export function FeasibilitySimulatorPanel({
   const [copiedProposal, setCopiedProposal] = useState(false);
   const [showEmailPreview, setShowEmailPreview] = useState(false);
 
-  const overrides: SimulatorOverrides = brief.simulatorOverrides ?? {
-    phaseByItemId: {},
-    sizeByItemId: {},
-    targetWorkingDays: null,
+  const overrides: SimulatorOverrides = {
+    phaseByItemId: brief.simulatorOverrides?.phaseByItemId ?? {},
+    sizeByItemId: brief.simulatorOverrides?.sizeByItemId ?? {},
+    targetWorkingDays: brief.simulatorOverrides?.targetWorkingDays ?? null,
   };
 
   const simulation = simulateBriefFeasibility(brief, overrides);
@@ -102,8 +102,8 @@ export function FeasibilitySimulatorPanel({
   };
 
   const hasCustomOverrides =
-    Object.keys(overrides.phaseByItemId).length > 0 ||
-    Object.keys(overrides.sizeByItemId).length > 0 ||
+    Object.keys(overrides.phaseByItemId ?? {}).length > 0 ||
+    Object.keys(overrides.sizeByItemId ?? {}).length > 0 ||
     (overrides.targetWorkingDays !== null &&
       overrides.targetWorkingDays !== undefined);
 

@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  CheckCircle2,
   ExternalLink,
+  FileSpreadsheet,
   Gauge,
   GitCompareArrows,
+  Github,
   Link2,
+  Lock,
   Pencil,
+  RefreshCw,
   Send,
+  Shield,
 } from "lucide-react";
 import { simulateBriefFeasibility } from "../lib/feasibilitySimulator";
 import {
   PROJECT_TYPES,
   type ProjectType,
+  type SignOffSyncState,
   type VerifiedBrief,
 } from "../types/brief";
 
@@ -22,6 +29,12 @@ interface OutputToolbarProps {
   hasV2: boolean;
   activeBriefView: BriefVersionView;
   isAnalyzing: boolean;
+  signOffState?: SignOffSyncState | null;
+  isRefreshingSignOff?: boolean;
+  onRefreshSignOff?: () => void;
+  isExecutionReady?: boolean;
+  onQuickDownloadCsv?: () => void;
+  onOpenExecutionExport?: () => void;
   onChangeTitle: (nextTitle: string) => void;
   onChangeProjectType: (nextType: ProjectType) => void;
   onChangeBriefView: (view: BriefVersionView) => void;
@@ -36,6 +49,12 @@ export function OutputToolbar({
   hasV2,
   activeBriefView,
   isAnalyzing,
+  signOffState = null,
+  isRefreshingSignOff = false,
+  onRefreshSignOff,
+  isExecutionReady = false,
+  onQuickDownloadCsv,
+  onOpenExecutionExport,
   onChangeTitle,
   onChangeProjectType,
   onChangeBriefView,
@@ -89,7 +108,7 @@ export function OutputToolbar({
     <section
       data-tour="header-actions"
       aria-label="Project brief controls"
-      className="rounded-xl border border-[#DCE1E7] bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
+      className="rounded-xl border border-[#DCE1E7] bg-white px-3.5 py-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
     >
       {/* Row 1: Editable Project Title + Project Type + Segmented View Switcher */}
       <div className="space-y-2.5">
@@ -230,15 +249,15 @@ export function OutputToolbar({
         </div>
       </div>
 
-      {/* Row 2: Output Actions */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEF2] pt-3">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Row 2: Output Actions + Compact Sign-Off Status & Execution Handoff */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEF2] pt-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             disabled={isAnalyzing}
             onClick={onOpenReplyModal}
             title="Paste a client's reply to update your brief"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
           >
             <GitCompareArrows className="h-3.5 w-3.5 text-[#334155]" />
             <span>Add Client Reply</span>
@@ -249,7 +268,7 @@ export function OutputToolbar({
             disabled={isAnalyzing}
             onClick={onOpenSignOff}
             title="Preview the read-only client approval page in a new tab"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
           >
             <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
             <span>Preview Approval Page</span>
@@ -260,7 +279,7 @@ export function OutputToolbar({
             disabled={isAnalyzing}
             onClick={() => void handleCopyLink()}
             title="Copy shareable client approval link"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F6F9] disabled:opacity-45"
           >
             {copiedLink ? (
               <>
@@ -274,18 +293,110 @@ export function OutputToolbar({
               </>
             )}
           </button>
+
+          {/* Merged Compact Client Sign-Off Status + Refresh */}
+          <div
+            data-tour="signoff-status"
+            className="inline-flex items-center gap-1"
+          >
+            {signOffState?.approved ? (
+              <span
+                title={
+                  signOffState.approvedAt
+                    ? `Approved on ${new Date(signOffState.approvedAt).toLocaleString()}`
+                    : "Approved by client"
+                }
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+              >
+                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                <span>Approved by {signOffState.approvedBy}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-[#F4F6F9] px-2.5 py-1 text-[11px] font-medium text-[#334155]">
+                <Lock className="h-3 w-3 text-[#64748B]" />
+                <span>Client Sign-Off: Pending</span>
+              </span>
+            )}
+            {onRefreshSignOff && (
+              <button
+                type="button"
+                disabled={isRefreshingSignOff}
+                onClick={onRefreshSignOff}
+                title="Refresh live client sign-off status from /api/signoff"
+                aria-label="Refresh Status"
+                className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2 py-1 text-[11px] font-medium text-[#334155] transition-colors hover:bg-[#F4F6F9] hover:text-[#0F172A] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${
+                    isRefreshingSignOff ? "animate-spin" : ""
+                  }`}
+                />
+                <span className="hidden sm:inline">Refresh Status</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        <button
-          type="button"
-          disabled={isAnalyzing}
-          onClick={onOpenExport}
-          title="Copy WhatsApp/Email questions or download project brief"
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-45"
-        >
-          <Send className="h-3.5 w-3.5" />
-          <span>Copy Questions / Export</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Compact Execution Handoff Controls */}
+          <div
+            data-tour="execution-export"
+            className="inline-flex flex-wrap items-center gap-1.5"
+          >
+            {isExecutionReady ? (
+              <>
+                {onQuickDownloadCsv && (
+                  <button
+                    type="button"
+                    onClick={onQuickDownloadCsv}
+                    title="Download RFC-4180 CSV for Linear or Jira import"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F4F6F9]"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Linear / Jira CSV</span>
+                  </button>
+                )}
+                {onOpenExecutionExport && (
+                  <button
+                    type="button"
+                    onClick={onOpenExecutionExport}
+                    title="Export deliverables to GitHub Issues"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#DCE1E7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F4F6F9]"
+                  >
+                    <Github className="h-3.5 w-3.5 text-[#0F172A]" />
+                    <span>GitHub Issues</span>
+                  </button>
+                )}
+                <a
+                  href="#scope-creep-shield"
+                  title="Jump to Mid-Sprint Scope-Creep Shield"
+                  className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100/70"
+                >
+                  <Shield className="h-3 w-3" />
+                  <span>Scope Shield</span>
+                </a>
+              </>
+            ) : (
+              <span
+                title="Confirm open items or get client approval to unlock CSV export, GitHub Issues, and Scope Shield"
+                className="rounded-full border border-dashed border-[#DCE1E7] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#64748B]"
+              >
+                Execution export unlocks on confirm
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={isAnalyzing}
+            onClick={onOpenExport}
+            title="Copy WhatsApp/Email questions or download project brief"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-45"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>Copy Questions / Export</span>
+          </button>
+        </div>
       </div>
     </section>
   );

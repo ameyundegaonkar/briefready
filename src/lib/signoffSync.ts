@@ -1,4 +1,5 @@
 import type { SignOffSyncState } from "../types/brief";
+import { sanitizeSignOffSyncState } from "./briefSanitizer";
 
 const LOCAL_SIGNOFF_PREFIX = "briefready_signoff_sync_v1_";
 
@@ -6,7 +7,7 @@ function readLocalSignOffState(briefId: string): SignOffSyncState | null {
   try {
     const raw = window.localStorage.getItem(`${LOCAL_SIGNOFF_PREFIX}${briefId}`);
     if (!raw) return null;
-    return JSON.parse(raw) as SignOffSyncState;
+    return sanitizeSignOffSyncState(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -44,17 +45,18 @@ export async function fetchSignOffState(
       storage?: "kv" | "memory";
     };
 
-    if (data.state) {
+    const serverState = sanitizeSignOffSyncState(data.state);
+    if (serverState) {
       // Pick the newer record if local cache is ahead of an ephemeral memory store
       if (
         local &&
         new Date(local.updatedAt).getTime() >
-          new Date(data.state.updatedAt).getTime()
+          new Date(serverState.updatedAt).getTime()
       ) {
         return { state: local, storage: "local" };
       }
-      writeLocalSignOffState(data.state);
-      return { state: data.state, storage: data.storage ?? "memory" };
+      writeLocalSignOffState(serverState);
+      return { state: serverState, storage: data.storage ?? "memory" };
     }
 
     return { state: local, storage: local ? "local" : data.storage ?? "memory" };

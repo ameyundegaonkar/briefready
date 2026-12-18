@@ -25,14 +25,15 @@ interface CrossDocumentConflictsPanelProps {
 }
 
 export function CrossDocumentConflictsPanel({
-  conflicts,
+  conflicts = [],
   onHighlightClaim,
   onResolveConflict,
 }: CrossDocumentConflictsPanelProps) {
-  if (conflicts.length === 0) return null;
+  const safeConflicts = Array.isArray(conflicts) ? conflicts : [];
+  if (safeConflicts.length === 0) return null;
 
-  const unresolvedCount = conflicts.filter(
-    (c) => (c.resolutionStatus ?? "unresolved") === "unresolved"
+  const unresolvedCount = safeConflicts.filter(
+    (c) => (c?.resolutionStatus ?? "unresolved") === "unresolved"
   ).length;
 
   return (
@@ -76,13 +77,14 @@ export function CrossDocumentConflictsPanel({
         >
           {unresolvedCount > 0
             ? `${unresolvedCount} unresolved`
-            : `${conflicts.length}/${conflicts.length} resolved`}
+            : `${safeConflicts.length}/${safeConflicts.length} resolved`}
         </span>
       </div>
 
       {/* Conflict Cards */}
       <div className="divide-y divide-[#DCE1E7]/80">
-        {conflicts.map((conflict) => {
+        {safeConflicts.map((conflict) => {
+          if (!conflict || !conflict.claimA || !conflict.claimB) return null;
           const status = conflict.resolutionStatus ?? "unresolved";
           const isAcceptedA = status === "accepted_a";
           const isAcceptedB = status === "accepted_b";

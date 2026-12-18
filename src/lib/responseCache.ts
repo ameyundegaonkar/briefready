@@ -3,6 +3,7 @@ import type {
   RawExtractionResponse,
   VerifiedBrief,
 } from "../types/brief";
+import { sanitizeVerifiedBrief } from "./briefSanitizer";
 
 const SESSION_CACHE_PREFIX = "briefready_analysis_cache_v1_";
 const MAX_MEMORY_ENTRIES = 40;
@@ -38,13 +39,17 @@ export function getCachedClientBrief(key: string): VerifiedBrief | null {
 
   try {
     if (typeof window !== "undefined" && window.sessionStorage) {
-      const raw = window.sessionStorage.getItem(`${SESSION_CACHE_PREFIX}${key}`);
+      const storageKey = `${SESSION_CACHE_PREFIX}${key}`;
+      const raw = window.sessionStorage.getItem(storageKey);
       if (!raw) return null;
-      const parsed = JSON.parse(raw) as VerifiedBrief;
-      if (parsed && typeof parsed.projectTitle === "string") {
-        memoryBriefCache.set(key, parsed);
-        return parsed;
+      const parsed: unknown = JSON.parse(raw);
+      const sanitized = sanitizeVerifiedBrief(parsed);
+      if (sanitized) {
+        memoryBriefCache.set(key, sanitized);
+        return sanitized;
       }
+      // Auto-discard incompatible cached entry
+      window.sessionStorage.removeItem(storageKey);
     }
   } catch {
     // Ignore storage parse errors

@@ -120,6 +120,13 @@ export interface RawConflictExtraction {
   recommendedResolution: string;
 }
 
+export interface ModelAttemptError {
+  model: string;
+  attempt?: number;
+  status: number | null;
+  error: string;
+}
+
 export interface RawExtractionResponse {
   projectTitle: string;
   projectType?: ProjectType;
@@ -129,6 +136,7 @@ export interface RawExtractionResponse {
   assumptions?: RawAssumptionExtraction[];
   conflicts?: RawConflictExtraction[];
   modelUsed?: string;
+  modelErrors?: ModelAttemptError[];
 }
 
 export interface VerifiedRequirement {
@@ -286,6 +294,7 @@ export interface VerifiedBrief {
   questionConfig?: QuestionBuilderConfig;
   simulatorOverrides?: SimulatorOverrides;
   modelUsed?: string;
+  modelErrors?: ModelAttemptError[];
   isOfflineDemoFallback?: boolean;
   analyzedAt: string;
 }

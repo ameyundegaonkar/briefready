@@ -37,7 +37,10 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
 
   const briefId = payload
     ? payload.briefId ||
-      computeBriefId(payload.projectTitle, JSON.stringify(payload.deliverables))
+      computeBriefId(
+        payload.projectTitle ?? "",
+        JSON.stringify(payload.deliverables ?? [])
+      )
     : "";
 
   useEffect(() => {
@@ -49,7 +52,10 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
       if (state.approvedBy) setApproverName(state.approvedBy);
       if (state.approvedRole) setApproverRole(state.approvedRole);
       if (state.clientNotes) setClientNotes(state.clientNotes);
-      if (state.checkedDeliverableIds.length > 0) {
+      if (
+        Array.isArray(state.checkedDeliverableIds) &&
+        state.checkedDeliverableIds.length > 0
+      ) {
         setAcknowledgedKeys(new Set(state.checkedDeliverableIds));
       }
     });
@@ -97,8 +103,20 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
     );
   }
 
-  const totalChecklistItems =
-    payload.confirmedItems.length + payload.deliverables.length;
+  const confirmedItems = Array.isArray(payload.confirmedItems)
+    ? payload.confirmedItems
+    : [];
+  const deliverables = Array.isArray(payload.deliverables)
+    ? payload.deliverables
+    : [];
+  const unresolvedDecisions = Array.isArray(payload.unresolvedDecisions)
+    ? payload.unresolvedDecisions
+    : [];
+  const curatedQuestions = Array.isArray(payload.curatedQuestions)
+    ? payload.curatedQuestions
+    : [];
+
+  const totalChecklistItems = confirmedItems.length + deliverables.length;
   const acknowledgedCount = acknowledgedKeys.size;
 
   return (
@@ -144,7 +162,10 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                   {syncState.approvedRole ? ` (${syncState.approvedRole})` : ""}
                 </strong>
                 <span className="ml-2 font-mono text-[11px] text-emerald-700">
-                  • {new Date(syncState.approvedAt).toLocaleString()}
+                  •{" "}
+                  {syncState.approvedAt
+                    ? new Date(syncState.approvedAt).toLocaleString()
+                    : "Just now"}
                 </span>
               </span>
             </div>
@@ -196,17 +217,17 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
               </h2>
             </div>
             <span className="rounded-full border border-emerald-200/80 bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#059669]">
-              {payload.confirmedItems.length}
+              {confirmedItems.length}
             </span>
           </div>
 
           <div className="divide-y divide-slate-100">
-            {payload.confirmedItems.length === 0 ? (
+            {confirmedItems.length === 0 ? (
               <p className="px-4 py-5 text-center text-xs text-slate-500">
                 No confirmed scope items attached yet.
               </p>
             ) : (
-              payload.confirmedItems.map((item, idx) => {
+              confirmedItems.map((item, idx) => {
                 const key = `conf-${idx}`;
                 const checked = acknowledgedKeys.has(key);
                 return (
@@ -263,17 +284,17 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
               </h2>
             </div>
             <span className="rounded-full border border-[#E6E5E0] bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#64748B]">
-              {payload.deliverables.length}
+              {deliverables.length}
             </span>
           </div>
 
           <div className="divide-y divide-slate-100">
-            {payload.deliverables.length === 0 ? (
+            {deliverables.length === 0 ? (
               <p className="px-4 py-5 text-center text-xs text-slate-500">
                 No deliverables listed.
               </p>
             ) : (
-              payload.deliverables.map((d, idx) => {
+              deliverables.map((d, idx) => {
                 const key = `deliv-${idx}`;
                 const ack = acknowledgedKeys.has(key);
                 return (
@@ -321,14 +342,14 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
               </h2>
             </div>
             <span className="rounded-full border border-amber-200/80 bg-[#FFFBEB] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#D97706]">
-              {payload.curatedQuestions.length}
+              {curatedQuestions.length}
             </span>
           </div>
 
           <div className="divide-y divide-slate-100">
-            {payload.unresolvedDecisions.length > 0 && (
+            {unresolvedDecisions.length > 0 && (
               <div className="flex flex-wrap gap-2 bg-slate-50/60 px-4 py-3">
-                {payload.unresolvedDecisions.map((u, idx) => (
+                {unresolvedDecisions.map((u, idx) => (
                   <span
                     key={idx}
                     className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-900"
@@ -340,12 +361,12 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
               </div>
             )}
 
-            {payload.curatedQuestions.length === 0 ? (
+            {curatedQuestions.length === 0 ? (
               <p className="px-4 py-5 text-center text-xs font-medium text-emerald-700">
                 No open questions — ready for final sign-off!
               </p>
             ) : (
-              payload.curatedQuestions.map((q, idx) => (
+              curatedQuestions.map((q, idx) => (
                 <div key={idx} className="p-4 text-xs">
                   <span className="mr-2 font-mono font-bold text-slate-400">
                     {idx + 1}.
@@ -375,10 +396,10 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                 type="button"
                 onClick={() => {
                   const all = new Set<string>();
-                  payload.confirmedItems.forEach((_, idx) =>
+                  confirmedItems.forEach((_, idx) =>
                     all.add(`conf-${idx}`)
                   );
-                  payload.deliverables.forEach((_, idx) =>
+                  deliverables.forEach((_, idx) =>
                     all.add(`deliv-${idx}`)
                   );
                   setAcknowledgedKeys(all);
@@ -471,7 +492,7 @@ export function SignOffView({ payload, onExit }: SignOffViewProps) {
                     lockedBaseline: {
                       projectTitle: payload.projectTitle,
                       projectType: payload.projectType,
-                      deliverables: payload.deliverables.map((d) => d.item),
+                      deliverables: deliverables.map((d) => d.item),
                       readinessPercent: payload.readinessPercent,
                       lockedAt: nowIso,
                     },
